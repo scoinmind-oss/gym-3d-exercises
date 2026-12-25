@@ -1,0 +1,9 @@
+.comparison-labels{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr;pointer-events:none;z-index:2}
+.comparison-labels[hidden]{display:none}.comparison-labels>span{position:relative;padding:12px 10px;align-self:start;font-size:12px;font-weight:700;color:#bcefff;text-shadow:0 1px 3px #05101c}
+.comparison-labels>span+span{border-left:1px solid #58798e66;height:100%;align-self:stretch}
+.comparison-labels .is-wrong{color:#ffd17b}
+.comparison-labels.is-stacked{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+.comparison-labels.is-stacked>span+span{border-left:0;border-top:1px solid #58798e66}
+#viewportWrap.is-paired #coachOverlay,#viewportWrap.is-paired #effortOverlay,#viewportWrap.is-paired #rangeOverlay,#viewportWrap.is-paired #phaseBadge{display:none}
+html.light .comparison-labels>span{color:#005b79;text-shadow:0 1px 2px #fff}html.light .comparison-labels .is-wrong{color:#8d5000}
+@media(max-width:599px){#viewportWrap.is-paired{height:640px}}

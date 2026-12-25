@@ -1,0 +1,92 @@
+/* The motion stays central; the controls follow the order a beginner learns. */
+.learning-stage {box-shadow:0 12px 40px #0000000a}
+.camera-toolbar {padding:10px 14px!important;gap:10px!important}
+.range-view {border:1px solid var(--accent);background:var(--secondary);color:var(--foreground);border-radius:7px;font:inherit;font-weight:650;padding:6px 9px;margin-right:5px;cursor:pointer}
+.range-panel {padding:16px 18px 13px;border-top:1px solid var(--border);background:var(--content)}
+.range-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.range-heading strong {font-size:14px;font-weight:650}
+.range-heading>span {font-size:11px;color:var(--muted-foreground)}
+.range-bar {--range-progress:0%;display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:12px;position:relative;padding-top:19px}
+.range-rail {position:absolute;top:4px;left:8px;right:8px;height:3px;border-radius:99px;background:var(--border)}
+.range-rail::before,.range-rail::after {content:'';position:absolute;top:-3px;height:9px;width:9px;border-radius:50%;background:var(--content);border:2px solid var(--accent)}
+.range-rail::before {left:-4px}.range-rail::after {right:-4px}
+.range-fill {position:absolute;left:0;top:0;height:100%;width:var(--range-progress);border-radius:99px;background:var(--accent)}
+.range-marker {position:absolute;left:var(--range-progress);top:50%;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--content);transform:translate(-50%,-50%);box-shadow:0 0 0 2px var(--accent)}
+.range-point {min-width:0;background:none;border:0;padding:4px 0;color:var(--foreground);text-align:left;font:inherit;cursor:pointer;border-radius:5px}
+.range-point:last-child {text-align:right}.range-point>span {display:block;color:var(--muted-foreground);font-size:10px;margin-bottom:3px}
+.range-point strong {font-size:12px;line-height:1.6;font-weight:550}.range-point[aria-pressed="true"] strong {color:var(--accent)}
+.range-direction {align-self:center;text-align:center;color:var(--muted-foreground);font-size:18px}
+.range-route {margin:10px 0 0;font-size:12px;line-height:1.7;color:var(--foreground)}
+.range-stop {margin:4px 0 0;font-size:11px;line-height:1.7;color:var(--muted-foreground)}
+.learning-stage .effort-strip {padding:12px 18px}.learning-stage .effort-copy p {line-height:1.6}
+.player-panel {border-top:1px solid var(--border);padding:14px 18px;background:var(--card)}
+.player-main {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.player-play {border:0;background:var(--primary);color:var(--primary-foreground);font:inherit;font-size:12px;font-weight:650;min-width:104px;border-radius:8px;padding:10px 13px;cursor:pointer}
+.player-modes {display:flex;border:1px solid var(--border);padding:3px;border-radius:8px;gap:2px}
+.player-modes button {border:0;border-radius:5px;padding:6px 9px;font:inherit;font-size:11px;background:none;color:var(--muted-foreground);cursor:pointer}
+.player-modes button[aria-pressed="true"] {background:var(--secondary);color:var(--foreground);box-shadow:0 1px 3px #0000001a}
+.player-reset {font:inherit;font-size:11px;border:0;background:none;color:var(--muted-foreground);padding:7px 3px;cursor:pointer}
+.player-speed {margin-left:auto;position:relative;font-size:11px;color:var(--muted-foreground)}
+.player-speed summary {cursor:pointer;padding:6px 0;white-space:nowrap}.player-speed>div {position:absolute;right:0;bottom:100%;display:flex;gap:3px;padding:6px;background:var(--card);border:1px solid var(--border);border-radius:8px;z-index:5;box-shadow:0 8px 24px #0002;white-space:nowrap}
+.player-speed button {border:0;border-radius:5px!important;font-size:11px!important;padding:7px 9px!important;cursor:pointer}
+.player-scrub {display:flex;align-items:center;gap:10px;margin-top:14px;font-size:11px;color:var(--muted-foreground)}
+.player-scrub label {white-space:nowrap}.player-scrub input {min-width:0;flex:1;height:22px;cursor:pointer}.player-scrub>span {font-variant-numeric:tabular-nums;text-align:right;min-width:33px}
+.player-stages {margin-top:9px}.player-stages>summary {font-size:11px;color:var(--muted-foreground);cursor:pointer;padding:5px 0}
+.player-stages .coach-progress {border:0;padding:8px 0 0}
+.learning-layout aside .coach-panel {padding:18px;gap:14px}.learning-layout aside .coach-live {padding:12px 13px}
+@media(min-width:1024px){.learning-layout {grid-template-columns:minmax(0,1fr) 320px!important;align-items:start}.learning-stage {grid-column:auto!important}.learning-layout>aside {grid-column:auto!important}}
+@media(min-width:1280px){.learning-layout {grid-template-columns:minmax(0,1fr) 340px!important}}
+@media(max-width:640px){.camera-toolbar {padding:9px 10px!important}.range-panel {padding:13px 12px 12px}.range-heading {align-items:flex-start;gap:8px}.range-heading strong {font-size:13px}.range-heading>span {max-width:48%;text-align:right;font-size:10px;line-height:1.5}.range-bar {gap:7px;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr)}.range-point strong {font-size:11px}.range-route {font-size:11px}.range-stop {font-size:10px}.learning-stage .effort-strip {padding:12px}.player-panel {padding:12px}.player-main {gap:7px}.player-play {min-width:93px;padding:10px;font-size:11px}.player-modes button {padding:6px 8px}.player-reset {margin-left:auto}.player-speed {margin-left:0}.player-scrub {margin-top:10px}.learning-layout aside .coach-panel {padding:14px}}
+@media(prefers-reduced-motion:reduce){.range-marker,.range-fill {transition:none}}
+
+@media(min-width:1024px){#viewportWrap{height:clamp(300px,43vh,400px)!important}.range-panel{padding-top:12px;padding-bottom:10px}.range-heading{margin-bottom:7px}.range-route{margin-top:6px}.player-panel{padding-top:11px;padding-bottom:10px}}
+
+/* Keep view comparison and movement coaching beside the model. */
+.paired-controls {display:flex;align-items:center;gap:3px;border:1px solid var(--border);background:var(--card);border-radius:9px;padding:3px}
+.paired-controls button {padding:6px 13px;font-size:13px;font-weight:550;white-space:nowrap;border-radius:6px;color:var(--muted-foreground)}
+.paired-controls button[aria-pressed=true] {background:var(--primary);color:white}
+#btnThemeToggle {margin-left:auto}
+.learning-layout aside .range-panel {border:1px solid var(--border);border-radius:12px;background:var(--card)}
+.range-point {border:1px solid var(--border);padding:7px 9px;background:var(--secondary);border-radius:7px;text-align:left!important}
+.range-point[aria-pressed=true], .range-point:hover {border-color:var(--accent)}
+.range-point>span,.range-stop,.range-heading>span,.player-modes button,.player-reset,.player-speed,.player-scrub {font-size:12px}
+.range-route,.coach-panel p,.coach-overlay text,.effort-copy p {font-size:13px}
+.range-stop {margin-top:6px}
+.range-bar {gap:6px;grid-template-columns:1fr 18px 1fr}
+#viewportWrap .coach-overlay text {font-size:12px}
+.learning-stage[data-mode="forms"] .effort-strip {--effort-color:var(--warning)}
+.learning-layout[data-mode="endpoints"] .range-rail,.learning-layout[data-mode="endpoints"] .coach-live,.learning-layout[data-mode="endpoints"] .coach-top {display:none}
+.learning-layout[data-mode="endpoints"] .range-bar {padding-top:0}
+.learning-layout[data-mode="endpoints"] .range-point {border-color:var(--accent)}
+.learning-layout[data-mode="endpoints"] .range-point strong {color:var(--foreground)}
+@media(min-width:1024px){
+  #viewportWrap {height:clamp(332px,calc(100vh - 414px),560px)!important}
+  .learning-layout {grid-template-columns:minmax(0,1fr) clamp(340px,29vw,408px)!important}
+  .learning-layout aside .coach-panel {gap:10px;padding:15px}
+  .learning-stage {position:sticky;top:6px}
+  .player-scrub {margin-top:6px}.player-stages{margin-top:2px}
+}
+@media(max-width:1023px){
+  .learning-stage .player-panel {order:1}
+  .learning-stage .effort-strip {order:2}
+  .learning-stage #viewportWrap {height:clamp(315px,45vh,475px)}
+  .learning-stage #viewportWrap.is-paired {height:clamp(440px,67vh,620px)}
+  .range-panel {padding:12px}
+}
+@media(max-width:640px){
+  .paired-controls {order:4;width:100%}.paired-controls button{flex:1;padding:5px 8px}
+  #viewportWrap .coach-overlay text{font-size:10px}
+  .player-panel {padding:9px 10px}.player-play {min-width:62px}
+  .player-scrub {margin-top:4px}.player-stages{margin-top:0}
+  .player-speed {margin-left:auto}.player-modes button {padding:5px 7px}
+  .camera-toolbar .cam-btn {padding:5px 7px}
+  .range-route,.coach-panel p {font-size:13px}
+}
+.learning-layout[data-mode="forms"] .effort-copy::before {border-color:var(--warning)}
+.learning-layout:not([data-mode="single"])[data-mode] #effortStrip .effort-copy::before {display:none}
+.learning-layout:not([data-mode="single"])[data-mode] #effortStrip .effort-copy {padding-left:0}
+#comparisonLabels span {padding-right:42px}
+@media(max-width:680px){.camera-toolbar .cam-btn{padding:4px 5px}.camera-toolbar>div:first-child{gap:3px}.range-view{margin-right:0;padding:5px}
+.learning-stage .player-reset {margin-left:0}
+header>div:first-child>div:last-child{display:none}
+#viewportWrap.is-paired #comparisonLabels span{font-size:11px}}

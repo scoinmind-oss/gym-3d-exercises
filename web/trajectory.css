@@ -1,0 +1,16 @@
+.range-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:1;color:#59e5ff}
+.range-overlay.is-wrong{color:#ffbd46}
+.range-overlay path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.range-shadow{stroke:#07121e;stroke-width:8;opacity:.92}
+.range-track{stroke:currentColor;stroke-width:3.5;opacity:.62}
+.range-progress{stroke:currentColor;stroke-width:4.5}
+.range-chevron{stroke:#fff;stroke-width:3;filter:drop-shadow(0 1px 2px #07121e)}
+.range-reference-shadow{stroke:#07121e;stroke-width:5;stroke-dasharray:5 7;opacity:.85}
+.range-reference{stroke:#c4ecff;stroke-width:2;stroke-dasharray:5 7;opacity:.9}
+.range-end path{stroke:currentColor;stroke-width:1.5}
+.range-end circle{fill:#07121e;stroke:currentColor;stroke-width:2.5}
+.range-end rect{fill:#071b29;stroke:currentColor;stroke-width:1.5}
+.range-end text{fill:#fff;font:700 13px system-ui,sans-serif;text-anchor:middle}
+.range-moving{fill:#fff;stroke:#07121e;stroke-width:2}
+html.light .range-overlay{color:#007b9c}html.light .range-overlay.is-wrong{color:#9e5a00}
+html.light .range-reference{stroke:#287a99}html.light .range-reference-shadow{stroke:#fff}

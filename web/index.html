@@ -3,11 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>健身空间 · 全部位 3D 动作建模库（5 大部位 · 22 动作）</title>
+  <title>健身动作教练（5 大部位 · 22 动作）</title>
   <link rel="stylesheet" href="./utilities.css" />
   <link rel="stylesheet" href="coach.css" />
+  <link rel="stylesheet" href="player.css" />
+  <link rel="stylesheet" href="trajectory.css" />
+  <link rel="stylesheet" href="comparison.css" />
   <script src="coach-data.js"></script>
   <script src="effort.js"></script>
+  <script src="range.js"></script>
   <style>
     :root {
       --background: #0f1117;
@@ -66,15 +70,20 @@
         <div class="flex items-center gap-2.5 min-w-0">
           <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-sm shrink-0">3D</span>
           <div class="min-w-0">
-            <h1 class="text-base sm:text-lg font-semibold leading-tight truncate">健身空间 · 全部位 3D 动作建模库</h1>
-            <p class="text-xs text-[var(--muted-foreground)] truncate">22 个动作 · 逐步看懂每个关节怎么动</p>
+            <h1 class="text-base sm:text-lg font-semibold leading-tight truncate">健身动作教练</h1>
+            <p class="text-xs text-[var(--muted-foreground)] truncate">22 个动作</p>
           </div>
         </div>
         <button id="btnThemeToggle" title="切换浅色/深色主题" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:bg-[var(--secondary)] transition-colors">浅/深色</button>
+        <div class="paired-controls" role="group" aria-label="对照模式">
+          <button data-comparison="single" aria-pressed="true">单画面</button>
+          <button data-comparison="endpoints" aria-pressed="false">起止对照</button>
+          <button data-comparison="forms" aria-pressed="false">正误同屏</button>
+        </div>
         <!-- Correct vs Mistake Switch -->
         <div class="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5 text-xs shrink-0">
           <button id="btnFormCorrect" class="px-2.5 py-1.5 rounded-md font-medium transition-colors">标准动作</button>
-          <button id="btnFormWrong" class="px-2.5 py-1.5 rounded-md font-medium transition-colors">常见错误对比</button>
+          <button id="btnFormWrong" class="px-2.5 py-1.5 rounded-md font-medium transition-colors">错误示范</button>
         </div>
       </div>
 
@@ -86,17 +95,18 @@
     </header>
 
     <!-- Main Workspace -->
-    <main class="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0">
+    <main class="learning-layout grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0">
       <!-- Left: Interactive 3D Viewport -->
-      <section class="lg:col-span-8 flex flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+      <section class="learning-stage lg:col-span-8 flex flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
         <!-- Camera Presets & Display Toggles -->
-        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--card-border)] text-xs">
+        <div class="camera-toolbar flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--card-border)] text-xs">
           <div class="flex items-center gap-1 flex-wrap">
-            <span class="text-[var(--muted-foreground)] mr-1 hidden sm:inline">机位:</span>
-            <button data-cam="iso" class="cam-btn px-2 py-1 rounded-md border transition-colors">3/4 斜角</button>
+            <button id="btnRangeView" class="range-view" type="button">推荐视角</button>
+            <button data-cam="trajectory" class="cam-btn px-2 py-1 rounded-md border transition-colors">轨迹特写</button>
+            <button data-cam="iso" class="cam-btn px-2 py-1 rounded-md border transition-colors">斜角</button>
             <button data-cam="focus" class="cam-btn px-2 py-1 rounded-md border transition-colors">发力面</button>
             <button data-cam="top" class="cam-btn px-2 py-1 rounded-md border transition-colors">俯视</button>
-            <button data-cam="side" class="cam-btn px-2 py-1 rounded-md border transition-colors">侧面轨迹</button>
+            <button data-cam="side" class="cam-btn px-2 py-1 rounded-md border transition-colors">侧面</button>
           </div>
           <div class="flex items-center gap-2.5">
             <label class="inline-flex items-center gap-1 cursor-pointer select-none">
@@ -105,7 +115,7 @@
             </label>
             <label class="inline-flex items-center gap-1 cursor-pointer select-none">
               <input id="chkGuides" type="checkbox" checked class="accent-[var(--primary)]" />
-              <span>3D 辅助线</span>
+              <span>运动轨迹</span>
             </label>
           </div>
         </div>
@@ -113,6 +123,8 @@
         <!-- 3D WebGL Canvas -->
         <div id="viewportWrap" class="relative w-full h-[360px] sm:h-[460px] lg:h-[520px] select-none overflow-hidden">
           <canvas id="glCanvas" class="w-full h-full cursor-grab active:cursor-grabbing" aria-label="可拖动旋转的动作模型"></canvas>
+          <svg id="rangeOverlay" class="range-overlay" aria-hidden="true"></svg>
+          <div id="comparisonLabels" class="comparison-labels" hidden><span>起点</span><span>终点</span></div>
           <svg id="effortOverlay" class="effort-overlay" aria-hidden="true"></svg>
           <svg id="coachOverlay" class="coach-overlay" aria-hidden="true"></svg>
 
@@ -139,27 +151,42 @@
           <button id="btnEffortForm" class="effort-toggle" type="button">看错误示范</button>
         </div>
 
-        <div id="coachPhases" class="coach-progress" aria-label="点击阶段暂停观察"></div>
-        <!-- Playback & Scrubber Controls -->
-        <div class="flex flex-wrap items-center gap-2.5 px-3 py-2.5 border-t border-[var(--card-border)] text-xs">
-          <button id="btnPlayPause" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium min-w-[68px] text-center">暂停</button>
-          <div class="inline-flex items-center rounded-md border border-[var(--border)] overflow-hidden">
-            <button data-speed="0.25" class="speed-btn px-2 py-1.5 transition-colors">0.25×</button>
-            <button data-speed="0.5" class="speed-btn px-2 py-1.5 transition-colors">0.5× 慢放</button>
-            <button data-speed="1.0" class="speed-btn px-2 py-1.5 transition-colors">1.0× 正常</button>
+        <div class="player-panel">
+          <div class="player-main">
+            <button id="btnPlayPause" class="player-play" type="button">播放到终点</button>
+            <div class="player-modes" role="group" aria-label="播放方式">
+              <button data-play-mode="checkpoints" aria-pressed="false" type="button">分段学</button>
+              <button data-play-mode="once" aria-pressed="false" type="button">单次</button>
+              <button data-play-mode="loop" aria-pressed="true" type="button">循环</button>
+            </div>
+            <button id="coachStart" class="player-reset" type="button">回到起点</button>
+            <details class="player-speed"><summary id="speedSummary">0.5× 慢放</summary><div>
+              <button data-speed="0.25" class="speed-btn" type="button">0.25×</button>
+              <button data-speed="0.5" class="speed-btn" type="button">0.5×</button>
+              <button data-speed="1.0" class="speed-btn" type="button">1×</button>
+            </div></details>
           </div>
-          <div class="flex-1 flex items-center gap-2 min-w-[160px]">
-            <span class="text-[var(--muted-foreground)] shrink-0">动作进度</span>
-            <input id="phaseSlider" type="range" min="0" max="1000" value="0" class="flex-1" />
-            <span id="phasePct" class="font-mono tabular-nums w-9 text-right">0%</span>
-          </div>
+          <div class="player-scrub"><label for="phaseSlider">拖动观察</label><input id="phaseSlider" type="range" min="0" max="1000" value="0" /><span id="phasePct">0%</span></div>
+          <details class="player-stages"><summary>按阶段观察</summary><div id="coachPhases" class="coach-progress" aria-label="点击阶段暂停观察"></div></details>
         </div>
       </section>
 
       <!-- Right: Coaching Details & Legend -->
       <aside class="lg:col-span-4 flex flex-col gap-3">
+        <section class="range-panel" aria-label="动作范围">
+          <div class="range-heading"><strong id="rangePart"></strong><span id="rangeStatus" aria-live="polite"></span></div>
+          <div id="rangeBar" class="range-bar">
+            <div class="range-rail" aria-hidden="true"><span class="range-fill"></span><span class="range-marker"></span></div>
+            <button id="btnRangeStart" type="button" class="range-point"><span>起点</span><strong id="rangeStart"></strong></button>
+            <span class="range-direction" aria-hidden="true">→</span>
+            <button id="btnRangeEnd" type="button" class="range-point"><span>终点</span><strong id="rangeEnd"></strong></button>
+          </div>
+          <p id="rangeRoute" class="range-route"></p>
+          <p id="rangeStop" class="range-stop"></p>
+        </section>
+
         <section class="coach-panel" aria-label="分步动作教练">
-          <div class="coach-top"><h3>分步讲解</h3><button id="coachStart" class="coach-start">回到起始位</button></div>
+          <div class="coach-top"><h3>这一步怎么做</h3></div>
           <div class="coach-live"><strong id="coachLiveTitle"></strong><p id="coachLiveMotion"></p><span id="coachBreath" class="coach-breath"></span></div>
           <div class="coach-controls"><span>点部位，看关节与动作</span><label><input id="coachLabels" type="checkbox" checked /> 显示标注</label></div>
           <div id="coachRegions" class="coach-regions" aria-label="选择观察部位"></div>
@@ -250,7 +277,7 @@
       mistake: '留意塌腰、抬髋或手肘过度向外张开。收紧腹部，让手肘朝斜后方弯曲。',
       steps: [
         '双膝跪垫、小腿微抬交叉，双手略宽于肩撑地，位于胸口正下方。',
-        '收紧腹部与臀部，让<strong>膝盖 → 髋 → 肩 → 头</strong>保持一条笔直斜线（绿色参考线）。',
+        '收紧腹部与臀部，让<strong>膝盖 → 髋 → 肩 → 头</strong>保持一条笔直斜线。',
         '吸气慢放，手肘向身体斜后方约 <strong>45°</strong> 弯曲，直到胸口接近地面。',
         '呼气推起至手臂接近伸直，肘部自然微屈，停顿片刻。'
       ],
@@ -582,7 +609,7 @@
       steps: [
         '双脚略宽于肩站稳，脚尖微向外展约 15°，杠铃稳架上背斜方肌处，吸气收紧核心。',
         '屈髋（屁股微向后坐）与屈膝同步进行，<strong>膝盖始终顺着脚尖方向</strong>打开。',
-        '在能保持稳定的范围内下蹲，可参考<strong>大腿与地面平行</strong>的绿色线。保持背部自然、脚跟踩稳。',
+        '下蹲到<strong>全脚掌踩稳、腰背自然</strong>的深度，不必强求大腿水平。',
         '呼气全脚掌发力蹬地直立，顶峰夹臀不刻意顶腰。'
       ],
       cams: {
@@ -619,7 +646,7 @@
       mistake: '留意勾腿时<strong>髋部离开垫面</strong>。减轻重量，让髋部自然贴稳垫面。',
       steps: [
         '俯卧于垫面，膝盖略超出垫沿对齐器械转轴，滚筒压在跟腱上方，双手握紧前方把手。',
-        '让<strong>髋部自然贴稳垫面</strong>（绿色箭头为参考），避免抬髋借力。',
+        '让<strong>髋部自然贴稳垫面</strong>，避免抬髋借力。',
         '呼气发力将脚跟沿弧线勾向臀部，顶峰停顿半秒挤压大腿后侧。',
         '吸气控制慢放回接近伸直，底端保留微屈不猛砸配重。'
       ],
@@ -639,7 +666,7 @@
       steps: [
         '仰卧垫上，屈膝约 90°，双脚与肩同宽踩稳，双臂自然平放体侧稳定身体。',
         '呼气<strong>脚跟发力蹬地</strong>，夹紧臀部向上顶髋，同时微收肋骨避免腰部反弓。',
-        '顶至<strong>肩 → 髋 → 膝盖形成笔直斜线</strong>（绿色参考线），顶峰用力夹臀停半秒。',
+        '顶至<strong>肩 → 髋 → 膝盖形成笔直斜线</strong>，顶峰用力夹臀停半秒。',
         '吸气有控制地逐节慢放，臀部轻触地面即开启下一次。'
       ],
       cams: {
@@ -677,6 +704,30 @@
   ['pec_deck_fly','smith_shoulder_press'].forEach(id => {
     Object.assign(EX_MAP[id].cams.iso, { dist: 2.8, target: [0, 0.80, 0.06] });
   });
+
+  // Recommended teaching views: fit all joints across correct and incorrect poses.
+  Object.assign(EX_MAP['kneeling_pushup'].cams.side, { yaw: 1.4, dist: 2.21, target: [0.02, 0.192, 0.023] });
+  Object.assign(EX_MAP['smith_bench'].cams.side, { yaw: 1.4, dist: 1.75, target: [0.041, 0.618, -0.075] });
+  Object.assign(EX_MAP['incline_db_press'].cams.iso, { yaw: 0.78, dist: 1.59, target: [-0.033, 0.883, 0.053] });
+  Object.assign(EX_MAP['pec_deck_fly'].cams.iso, { yaw: 0.72, dist: 2.25, target: [0.078, 0.546, 0.096] });
+  Object.assign(EX_MAP['low_cable_fly'].cams.iso, { yaw: 0.65, dist: 2.49, target: [-0.151, 0.841, 0.206] });
+  Object.assign(EX_MAP['wide_lat_pulldown'].cams.side, { yaw: 1.4, dist: 2.49, target: [0.018, 0.828, 0.206] });
+  Object.assign(EX_MAP['close_lat_pulldown'].cams.side, { yaw: 1.4, dist: 2.41, target: [0.021, 0.803, 0.207] });
+  Object.assign(EX_MAP['seated_close_row'].cams.side, { yaw: 1.4, dist: 1.83, target: [0.028, 0.636, 0.289] });
+  Object.assign(EX_MAP['seated_wide_row'].cams.side, { yaw: 1.4, dist: 1.86, target: [0.041, 0.617, 0.267] });
+  Object.assign(EX_MAP['db_row'].cams.side, { yaw: -1.4, dist: 1.96, target: [-0.079, 0.645, -0.046] });
+  Object.assign(EX_MAP['smith_shoulder_press'].cams.side, { yaw: 1.4, dist: 2.53, target: [-0.02, 0.823, 0.335] });
+  Object.assign(EX_MAP['lateral_raise'].cams.focus, { yaw: 0, dist: 2.47, target: [0, 0.888, 0.08] });
+  Object.assign(EX_MAP['face_pull'].cams.top, { yaw: 3.14, dist: 1.84, target: [0, 1.179, 0.058] });
+  Object.assign(EX_MAP['reverse_pec_deck'].cams.side, { yaw: 1.4, dist: 1.9, target: [0.023, 0.622, 0.21] });
+  Object.assign(EX_MAP['triceps_pushdown'].cams.side, { yaw: 1.4, dist: 2.43, target: [-0.009, 0.844, 0.363] });
+  Object.assign(EX_MAP['db_bicep_curl'].cams.side, { yaw: 1.4, dist: 2.43, target: [-0.016, 0.834, 0.28] });
+  Object.assign(EX_MAP['hammer_curl'].cams.side, { yaw: 1.4, dist: 2.43, target: [-0.016, 0.834, 0.28] });
+  Object.assign(EX_MAP['squat'].cams.side, { yaw: 1.4, dist: 2.53, target: [-0.025, 0.82, 0.162] });
+  Object.assign(EX_MAP['leg_extension'].cams.side, { yaw: 1.4, dist: 1.89, target: [-0.021, 0.741, 0.242] });
+  Object.assign(EX_MAP['leg_curl'].cams.side, { yaw: 1.4, dist: 2.42, target: [0.014, 0.514, -0.072] });
+  Object.assign(EX_MAP['glute_bridge'].cams.side, { yaw: 1.4, dist: 1.79, target: [0.017, 0.124, 0.036] });
+  Object.assign(EX_MAP['standing_calf_raise'].cams.side, { yaw: 1.4, dist: 2.71, target: [-0.065, 0.942, 0.34] });
 
   // =========================================================================
   // 2. LINEAR ALGEBRA & 2-BONE ANALYTIC IK
@@ -778,28 +829,56 @@
     precision mediump float;
     varying vec3 vNormal; varying vec3 vWorldPos;
     uniform vec3 uColor; uniform vec3 uEmissive; uniform float uSpec; uniform float uAlpha;
-    uniform vec3 uCamPos; uniform float uIsLightTheme;
+    uniform vec3 uCamPos; uniform float uIsLightTheme; uniform vec3 uBgColor;
     void main() {
       vec3 N = normalize(vNormal);
       vec3 V = normalize(uCamPos - vWorldPos);
-      vec3 L1 = normalize(vec3(0.55, 0.90, 0.55));
-      vec3 L2 = normalize(vec3(-0.75, 0.45, -0.45));
-      vec3 L3 = normalize(vec3(0.0, -1.0, 0.2));
+      vec3 L1 = normalize(vec3(0.55, 0.88, 0.58));
+      vec3 L2 = normalize(vec3(-0.78, 0.42, -0.35));
+      vec3 L3 = normalize(vec3(-0.22, 0.52, -0.84));
       float d1 = max(dot(N, L1), 0.0);
       float d2 = max(dot(N, L2), 0.0);
-      float bnc = max(dot(N, L3), 0.0) * 0.16;
-      float sp1 = pow(max(dot(N, normalize(L1 + V)), 0.0), 32.0) * uSpec;
-      float rim = pow(1.0 - max(dot(N, V), 0.0), 2.6);
-      vec3 amb = mix(vec3(0.24, 0.26, 0.31), vec3(0.38, 0.40, 0.44), uIsLightTheme);
-      vec3 col = uColor * (amb + vec3(0.86, 0.84, 0.80)*d1 + vec3(0.32, 0.40, 0.52)*d2 + vec3(0.55, 0.55, 0.6)*bnc);
-      col += vec3(1.0, 0.98, 0.95) * sp1;
-      col += mix(vec3(0.18, 0.24, 0.34), vec3(0.10, 0.14, 0.22), uIsLightTheme) * rim;
-      col += uEmissive * (0.78 + 0.42 * rim);
+      float d3 = max(dot(N, L3), 0.0) * 0.24;
+      vec3 H1 = normalize(L1 + V);
+      float ndh1 = max(dot(N, H1), 0.0);
+      float ndv = max(dot(N, V), 0.0);
+      float fresnel = pow(1.0 - ndv, 3.0);
+      float sp1 = pow(ndh1, 46.0) * uSpec * 0.92 + pow(ndh1, 12.0) * uSpec * 0.20;
+      float sp2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 22.0) * uSpec * 0.24;
+      float hemi = N.y * 0.5 + 0.5;
+      vec3 skyAmb = mix(vec3(0.28, 0.33, 0.42), vec3(0.45, 0.48, 0.54), uIsLightTheme);
+      vec3 grdAmb = mix(vec3(0.14, 0.15, 0.19), vec3(0.27, 0.29, 0.33), uIsLightTheme);
+      vec3 amb = mix(grdAmb, skyAmb, hemi);
+      float floorAO = mix(1.0, 0.72 + 0.28 * smoothstep(0.0, 0.26, vWorldPos.y), 1.0 - max(N.y, 0.0));
+      vec3 col = uColor * (amb * floorAO + vec3(0.88, 0.85, 0.81) * d1 + vec3(0.30, 0.39, 0.52) * d2 + vec3(0.36, 0.42, 0.52) * d3);
+      col += vec3(1.0, 0.98, 0.95) * (sp1 + sp2) * (0.85 + 0.45 * fresnel);
+      float rim = pow(1.0 - ndv, 2.7);
+      col += mix(vec3(0.20, 0.28, 0.40), vec3(0.11, 0.15, 0.23), uIsLightTheme) * rim * (0.7 + 0.5 * max(N.y, 0.0));
+      col += uEmissive * (0.74 + 0.48 * rim);
+      col = (col / (vec3(1.0) + col * 0.28)) * 1.15;
+      float fog = smoothstep(5.5, 13.5, length(uCamPos - vWorldPos)) * 0.35;
+      col = mix(col, uBgColor, fog);
       gl_FragColor = vec4(col, uAlpha);
     }
   `;
-  const VS_LINE = `attribute vec3 aPos; uniform mat4 uMVP; void main() { gl_Position = uMVP * vec4(aPos, 1.0); }`;
-  const FS_LINE = `precision mediump float; uniform vec4 uColor; void main() { gl_FragColor = uColor; }`;
+  const VS_LINE = `
+    attribute vec3 aPos;
+    uniform mat4 uMVP;
+    varying vec3 vWorldPos;
+    void main() {
+      vWorldPos = aPos;
+      gl_Position = uMVP * vec4(aPos, 1.0);
+    }
+  `;
+  const FS_LINE = `
+    precision mediump float;
+    uniform vec4 uColor;
+    varying vec3 vWorldPos;
+    void main() {
+      float fade = 1.0 - smoothstep(1.25, 3.0, length(vWorldPos.xz));
+      gl_FragColor = vec4(uColor.rgb, uColor.a * fade);
+    }
+  `;
 
   function compileShader(type, src) {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s;
@@ -817,7 +896,8 @@
     uNormalMat: gl.getUniformLocation(meshProg, 'uNormalMat'), uColor: gl.getUniformLocation(meshProg, 'uColor'),
     uEmissive: gl.getUniformLocation(meshProg, 'uEmissive'), uSpec: gl.getUniformLocation(meshProg, 'uSpec'),
     uAlpha: gl.getUniformLocation(meshProg, 'uAlpha'), uCamPos: gl.getUniformLocation(meshProg, 'uCamPos'),
-    uIsLightTheme: gl.getUniformLocation(meshProg, 'uIsLightTheme')
+    uIsLightTheme: gl.getUniformLocation(meshProg, 'uIsLightTheme'),
+    uBgColor: gl.getUniformLocation(meshProg, 'uBgColor')
   };
   const lineProg = createProgram(VS_LINE, FS_LINE);
   const lineLoc = {
@@ -847,12 +927,13 @@
     }
     return uploadMesh(p, n, idx);
   }
-  function buildCylinder(seg = 18, topS = 1.0, botS = 1.0) {
+  function buildCylinder(seg = 24, topS = 1.0, botS = 1.0) {
     const p=[], n=[], idx=[];
+    const slope = botS - topS;
     for (let i=0; i<=seg; i++) {
-      const a=(i/seg)*Math.PI*2, c=Math.cos(a), s=Math.sin(a);
-      p.push(c*topS, 0.5, s*topS); n.push(c,0,s);
-      p.push(c*botS,-0.5, s*botS); n.push(c,0,s);
+      const a=(i/seg)*Math.PI*2, c=Math.cos(a), s=Math.sin(a), nn=norm([c, slope, s]);
+      p.push(c*topS, 0.5, s*topS); n.push(...nn);
+      p.push(c*botS,-0.5, s*botS); n.push(...nn);
     }
     for (let i=0; i<seg; i++) { const k=i*2; idx.push(k,k+1,k+2, k+1,k+3,k+2); }
     const tc=p.length/3; p.push(0,0.5,0); n.push(0,1,0);
@@ -886,8 +967,8 @@
     return uploadMesh(p, n, idx);
   }
   const GEO = {
-    sphere: buildSphere(), cyl: buildCylinder(18,1,1),
-    taperLimb: buildCylinder(16,0.80,1.08), box: buildBox(), cone: buildCone()
+    sphere: buildSphere(20, 28), cyl: buildCylinder(24,1,1),
+    taperLimb: buildCylinder(22,0.80,1.08), box: buildBox(), cone: buildCone(20)
   };
   const GRID = (() => {
     const v=[];
@@ -947,8 +1028,9 @@
     for (let i=1; i<pts.length; i++) pushRod(pts[i-1], pts[i], r, color, scale(color, 0.55), 0.1, 0.88);
   }
   function pushShadow(x, z, rx, rz) {
-    const c = state.isLight ? [0.55,0.58,0.64] : [0.04,0.05,0.08];
-    pushMesh(GEO.cyl, mat4TRS([x,0.003,z],0,0,0,rx,0.002,rz), c, [0,0,0], 0, 0.35);
+    const c = state.isLight ? [0.46,0.50,0.58] : [0.02,0.03,0.06];
+    pushMesh(GEO.cyl, mat4TRS([x,0.002,z],0,0,0,rx*1.24,0.0015,rz*1.24), c, [0,0,0], 0, state.isLight ? 0.14 : 0.20);
+    pushMesh(GEO.cyl, mat4TRS([x,0.0035,z],0,0,0,rx*0.84,0.0015,rz*0.84), c, [0,0,0], 0, state.isLight ? 0.24 : 0.34);
   }
   function pushDumbbell(center, axis, accentColor=[0.85,0.22,0.24]) {
     const ax = norm(axis);
@@ -976,12 +1058,17 @@
   }
 
   function drawTeachingFoot(ankle) {
-    if (state.exId !== 'standing_calf_raise') { pushSphere(ankle, 0.052, 0.042, 0.095, PAL.shoe); return; }
+    if (state.exId !== 'standing_calf_raise') {
+      pushSphere(ankle, 0.052, 0.042, 0.095, PAL.shoe, [0,0,0], 0.28);
+      pushSphere(add(ankle, [0, -0.024, 0.006]), 0.053, 0.017, 0.097, PAL.bodyDark, [0,0,0], 0.18);
+      return;
+    }
     // Forefoot stays on the platform while the heel rotates around it.
     const ball = [ankle[0], 0.13, 0.115];
     const heel = [ankle[0], ankle[1], -0.035];
-    pushLimb(heel, ball, 0.037, PAL.shoe);
-    pushSphere(ball, 0.049, 0.03, 0.045, PAL.shoe);
+    pushLimb(heel, ball, 0.037, PAL.shoe, [0,0,0], 0.28);
+    pushSphere(ball, 0.049, 0.03, 0.045, PAL.shoe, [0,0,0], 0.28);
+    pushSphere(add(ball, [0, -0.018, 0.004]), 0.050, 0.011, 0.048, PAL.bodyDark, [0,0,0], 0.18);
   }
 
   // Generic articulated humanoid renderer from joint pose + optional limb colors/glows
@@ -1042,7 +1129,7 @@
   function buildScene(exId, rep, wrong) {
     const { p, bottomStretch } = rep;
     const M = state.showMuscles;
-    const G = state.showGuides;
+    const G = state.showGuides && !hasRangePath();
     const wEm = scale(PAL.wrongGlow, 0.35 + 0.58 * p);
     const activeGlow = (col, mult = 1.0) => scale(col, (0.20 + 0.78 * p) * mult);
 
@@ -1881,7 +1968,8 @@
       // -------------------- 22. 站姿提踵 --------------------
       case 'standing_calf_raise': {
         pushShadow(0, 0.10, 0.42, 0.40);
-        pushBox([0, 0.05, 0.08], 0.50, 0.10, 0.22, PAL.steel);
+        pushBox([0, 0.048, 0.08], 0.50, 0.096, 0.22, PAL.steel, 0,0,0, 0.45);
+        pushBox([0, 0.099, 0.08], 0.49, 0.008, 0.21, PAL.rubber, 0,0,0, 0.15);
         pushBox([ 0.34, 0.56, 0.36], 0.04, 1.12, 0.04, PAL.steel);
         pushBox([-0.34, 0.56, 0.36], 0.04, 1.12, 0.04, PAL.steel);
         pushRod([-0.36, 1.10, 0.36], [0.36, 1.10, 0.36], 0.018, PAL.chrome);
@@ -1929,6 +2017,7 @@
     activeCam: 'iso',
     wrongForm: false,
     playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    playMode: 'loop',
     speed: 0.5,
     cycleT: 0.0,
     showMuscles: true,
@@ -2005,8 +2094,9 @@
   function teachingNote() { return window.COACH_NOTES[state.exId]; }
   function stageIndex() { return state.cycleT < .28 ? 0 : state.cycleT < .48 ? 1 : state.cycleT < .86 ? 2 : 3; }
   function jumpTeachingStage(index, time = PHASE_TIMES[index]) {
+    leaveEndpoints();
     state.cycleT = time; state.playing = false;
-    btnPlay.textContent = '播放';
+    updatePlayerUI(evalRepCurve(state.cycleT));
     phaseSlider.value = Math.round(state.cycleT*1000);
     phasePct.textContent = Math.round(state.cycleT*100)+'%';
     updateTeaching(evalRepCurve(state.cycleT));
@@ -2021,7 +2111,7 @@
     document.getElementById('coachSetup').textContent = '先摆好：'+n.setup;
     teachingUIKey = '';
   }
-  document.getElementById('coachStart').addEventListener('click', () => { state.wrongForm=false; renderUI(); jumpTeachingStage(0, 0); });
+  document.getElementById('coachStart').addEventListener('click', () => { state.wrongForm=false; resetLearning(); renderUI(); });
   document.getElementById('coachLabels').addEventListener('change', e => { state.showLabels = e.target.checked; });
 
   function teachingAnchors() {
@@ -2081,6 +2171,101 @@
       }
     }
   }
+  const rangeOverlay = document.getElementById('rangeOverlay');
+  const rangePoseCache = new Map();
+  let rangeAvoidPoints = [];
+  function hasRangePath() { return Boolean(window.RANGE?.[state.exId]?.key); }
+  function getRangePoses(wrong = false) {
+    const cacheKey = state.exId + ':' + Boolean(wrong);
+    if (rangePoseCache.has(cacheKey)) return rangePoseCache.get(cacheKey);
+    const savedDrawList = drawList, savedPose = teachingPose;
+    const flags = [state.showGuides, state.showMuscles, state.showLabels];
+    const samples = [];
+    try {
+      state.showGuides = state.showMuscles = state.showLabels = false;
+      for (let i = 0; i <= 64; i++) {
+        drawList = [];
+        teachingPose = null;
+        buildScene(state.exId, {p:i/64, bottomStretch:0}, Boolean(wrong));
+        if (!teachingPose) continue;
+        samples.push(Object.freeze(Object.fromEntries(Object.entries(teachingPose).map(([key, point]) =>
+          [key, Array.isArray(point) ? Object.freeze(point.slice()) : point]))));
+      }
+    } finally {
+      drawList = savedDrawList;
+      teachingPose = savedPose;
+      [state.showGuides, state.showMuscles, state.showLabels] = flags;
+    }
+    const poses = Object.freeze(samples);
+    rangePoseCache.set(cacheKey, poses);
+    return poses;
+  }
+  function updateRangePath(rep) {
+    rangeAvoidPoints = [];
+    const data = window.RANGE?.[state.exId];
+    if (!state.showGuides || !data || !teachingPose) { rangeOverlay.innerHTML = ''; return; }
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    rangeOverlay.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    rangeOverlay.classList.toggle('is-wrong', state.wrongForm);
+    const projected = wrong => getRangePoses(wrong).map(pose =>
+      pose[data.key] ? projectTeaching(pose[data.key], width, height) : null);
+    const points = projected(state.wrongForm), reference = state.wrongForm ? projected(false) : [];
+    const valid = point => point && point.every(Number.isFinite);
+    const inView = point => valid(point) && point[0]>=0 && point[0]<=width && point[1]>=0 && point[1]<=height;
+    if (points.filter(inView).length < 2) { rangeOverlay.innerHTML = ''; return; }
+    const xy = point => point.map(v=>v.toFixed(1)).join(' ');
+    const path = (list, end=list.length-1) => {
+      let d='', connected=false;
+      for (let i=0;i<=end;i++) {
+        const point=list[i];
+        if (!valid(point)) { connected=false; continue; }
+        d+=(connected?' L ':' M ')+xy(point); connected=true;
+      }
+      return d;
+    };
+    const d = path(points), refD = path(reference);
+    const progress = clamp(rep.p,0,1), sampleIndex = Math.round(progress*(points.length-1));
+    const returning = rep.phaseType === 'lower';
+    const active = points.slice(returning ? sampleIndex : 0, returning ? points.length : sampleIndex+1);
+    const moving = projectTeaching(teachingPose[data.key],width,height);
+    const arc = points.reduce((sum,point,i)=>sum+(i && valid(point) && valid(points[i-1]) ? Math.hypot(point[0]-points[i-1][0],point[1]-points[i-1][1]):0),0);
+    // Arrow size follows projected arc length; the traced trajectory stays exact.
+    let arrow='';
+    if (arc>15 && (rep.phaseType==='pull'||rep.phaseType==='lower')) {
+      const at=clamp(sampleIndex + (returning?-1:1)*Math.round(64*clamp(15/arc,.08,.36)),3,points.length-4), before=points[at-2], after=points[at+2], center=points[at];
+      if (valid(before) && valid(after) && valid(center)) {
+        const dx=(after[0]-before[0])*(returning?-1:1),dy=(after[1]-before[1])*(returning?-1:1),length=Math.hypot(dx,dy);
+        if (length>.2) {
+          const size=clamp(arc*.09,4,9), ux=dx/length,uy=dy/length;
+          arrow=`<path class="range-chevron" d="M ${xy([center[0]-ux*size-uy*size*.7,center[1]-uy*size+ux*size*.7])} L ${xy(center)} L ${xy([center[0]-ux*size+uy*size*.7,center[1]-uy*size-ux*size*.7])}"/>`;
+        }
+      }
+    }
+    const cue=window.EFFORT?.[state.exId];
+    const effort = state.showMuscles && cue ? (state.wrongForm?cue.errors:cue.anchors).map(fn=>projectTeaching(fn(teachingPose),width,height)).filter(inView) : [];
+    const endpoints=[points[0],points[points.length-1]], labelBoxes=[];
+    const marks=endpoints.map((point,index)=>{
+      if (!inView(point)) return '';
+      const other=endpoints[1-index], nearby=valid(other)&&Math.hypot(point[0]-other[0],point[1]-other[1])<54;
+      const offsets=nearby ? [[index?30:-30,0],[index?30:-30,28],[0,index?32:-32],[index?30:-30,-28]] : [[24,-24],[-24,-24],[24,24],[-24,24],[0,32]];
+      let label=null,best=Infinity;
+      for (const [dx,dy] of offsets) {
+        const candidate=[clamp(point[0]+dx,17,width-17),clamp(point[1]+dy,96,height-22)];
+        let score=0;
+        for (const p of points.concat(reference).filter(inView)) if (Math.abs(candidate[0]-p[0])<19 && Math.abs(candidate[1]-p[1])<18) score+=1;
+        for (const p of effort) if (Math.hypot(candidate[0]-p[0],candidate[1]-p[1])<32) score+=30;
+        for (const p of labelBoxes) if (Math.abs(candidate[0]-p[0])<36 && Math.abs(candidate[1]-p[1])<30) score+=100;
+        if(score<best){best=score;label=candidate;}
+      }
+      labelBoxes.push(label);
+      return `<g class="range-end"><path d="M ${xy(point)} L ${xy(label)}"/><circle cx="${point[0].toFixed(1)}" cy="${point[1].toFixed(1)}" r="5"/><rect x="${(label[0]-13).toFixed(1)}" y="${(label[1]-13).toFixed(1)}" width="26" height="26" rx="8"/><text x="${label[0].toFixed(1)}" y="${(label[1]+5).toFixed(1)}">${index?'止':'起'}</text></g>`;
+    }).join('');
+    const all=points.concat(reference).filter(inView);
+    rangeAvoidPoints=all.concat(labelBoxes.flatMap(([x,y])=>[[x-12,y-12],[x+12,y-12],[x-12,y+12],[x+12,y+12]]));
+    rangeOverlay.innerHTML=(refD?`<path class="range-reference-shadow" d="${refD}"/><path class="range-reference" d="${refD}"/>`:'')+
+      `<path class="range-shadow" d="${d}"/><path class="range-track" d="${d}"/><path class="range-progress" d="${path(active)}"/>${arrow}${marks}`+
+      (inView(moving)?`<circle class="range-moving" cx="${moving[0].toFixed(1)}" cy="${moving[1].toFixed(1)}" r="4"/>`:'');
+  }
   function projectTeaching(point,width,height) {
     const m=viewProj,x=point[0],y=point[1],z=point[2];
     const w=m[3]*x+m[7]*y+m[11]*z+m[15];
@@ -2101,23 +2286,34 @@
       document.querySelectorAll('[data-stage]').forEach(b=>{ if(+b.dataset.stage===index)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current'); });
     }
     if(!state.wrongForm) phaseText.textContent=n.phases[index];
-    if(!state.showLabels || !teachingPose) { overlay.innerHTML=''; return; }
+    if(comparisonMode!=='single' || !state.showLabels || !teachingPose) { overlay.innerHTML=''; return; }
     const width=canvas.clientWidth,height=canvas.clientHeight;
     overlay.setAttribute('viewBox',`0 0 ${width} ${height}`);
     const anchors=teachingAnchors().map(([point,label])=>({point:projectTeaching(point,width,height),label})).filter(a=>a.point && a.point[0]>0 && a.point[0]<width && a.point[1]>0 && a.point[1]<height);
     // Place labels in a free side rail with a separate leader for every actual joint.
     const average=anchors.reduce((sum,a)=>sum+a.point[0],0)/Math.max(1,anchors.length);
-    const labelWidth=width<420?108:130, railX=average>width/2?10:width-labelWidth-10;
-    const keepClear = anchors.concat(effortPoints.map(point => ({point})));
+    const labelWidth=width<420?108:130;
+    let railX=average>width/2?10:width-labelWidth-10;
+    const keepClear = anchors.concat(effortPoints.concat(rangeAvoidPoints).map(point => ({point})));
+    if (rangeAvoidPoints.length) {
+      const railCost=x=>rangeAvoidPoints.filter(([px,py])=>px>x-18 && px<x+labelWidth+18 && py>100 && py<height-35).length;
+      const other=railX===10?width-labelWidth-10:10;
+      if (railCost(other)<railCost(railX)) railX=other;
+    }
+    const bodyPoints=Object.entries(teachingPose).filter(([key])=>key!=='gazeDir')
+      .map(([,p])=>projectTeaching(p,width,height)).filter(Boolean);
     const sorted=anchors.sort((a,b)=>a.point[1]-b.point[1]);
-    const lastY=Math.max(114,height-54-sorted.length*39);
-    const preferred=clamp((sorted[0]?.point[1]||100)-20,114,lastY);
+    const lastY=Math.max(76,height-22-sorted.length*39);
+    const minY=railX===10 ? 64 : 114;
+    const preferred=clamp((sorted[0]?.point[1]||100)-20,minY,lastY);
     let startY=preferred, best=Infinity;
     // Keep labels clear of the joints even in a narrow portrait viewport.
-    for(let y=114;y<=lastY;y+=6) {
+    for(let y=minY;y<=lastY;y+=6) {
       const covered=keepClear.filter(({point:[x,py]}) =>
         x>railX-14 && x<railX+labelWidth+14 && py>y-14 && py<y+sorted.length*39+3).length;
-      const cost=covered*height+Math.abs(y-preferred);
+      const obscures=bodyPoints.filter(([x,py]) =>
+        x>railX-14 && x<railX+labelWidth+14 && py>y-14 && py<y+sorted.length*39+3).length;
+      const cost=covered*height*20+obscures*height+Math.abs(y-preferred);
       if(cost<best) { best=cost; startY=y; }
     }
     overlay.innerHTML=sorted.map((a,i)=>{
@@ -2133,24 +2329,26 @@
   const effortToggle = document.getElementById('btnEffortForm');
   let effortUIKey = '', effortPoints = [];
   function setFormMode(wrong) {
+    setComparisonMode('single');
     state.wrongForm = wrong;
     renderUI();
   }
   effortToggle.addEventListener('click', () => setFormMode(!state.wrongForm));
   function updateEffortUI() {
     const cue = window.EFFORT?.[state.exId];
-    const key = state.exId + ':' + state.wrongForm + ':' + state.showMuscles;
+    const key = state.exId + ':' + state.wrongForm + ':' + state.showMuscles + ':' + comparisonMode;
     if (effortUIKey !== key) {
       effortUIKey = key;
-      effortStrip.classList.toggle('is-wrong', state.wrongForm);
+      effortStrip.classList.toggle('is-wrong', state.wrongForm || comparisonMode === 'forms');
       effortStrip.classList.toggle('markers-off', !state.showMuscles);
       effortTarget.textContent = cue ? (state.wrongForm ? '错误示范：' + cue.wrong : '主要发力：' + cue.target) : '';
       effortFeel.textContent = cue ? (state.wrongForm ? '纠正：' + cue.fix : cue.feel) : '';
       effortToggle.textContent = state.wrongForm ? '看标准动作' : '看错误示范';
+      effortToggle.hidden = comparisonMode === 'forms';
       effortToggle.setAttribute('aria-pressed', String(state.wrongForm));
       document.getElementById('coachLiveMotion').hidden = state.wrongForm;
     }
-    if (!cue || !state.showMuscles || !teachingPose) {
+    if (comparisonMode!=='single' || !cue || !state.showMuscles || !teachingPose) {
       effortPoints = [];
       effortOverlay.innerHTML = '';
       return;
@@ -2162,8 +2360,229 @@
       .filter(point => point && point.every(Number.isFinite))
       .map(point => projectTeaching(point, width, height))
       .filter(point => point && point[0] >= 0 && point[0] <= width && point[1] >= 0 && point[1] <= height);
+    effortPoints = effortPoints.filter(([x,y],i,all) =>
+      !all.slice(0,i).some(([a,b]) => Math.hypot(x-a,y-b)<21));
     effortOverlay.classList.toggle('is-wrong', state.wrongForm);
     effortOverlay.innerHTML = effortPoints.map(([x, y]) => `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle class="effort-ring-shadow" r="10"/><circle class="effort-ring" r="10"/><circle class="effort-center" r="2.5"/></g>`).join('');
+  }
+
+  // Learning playback stops on actual movement checkpoints, independent of frame rate.
+  function advancePlayback(time, delta, mode) {
+    const next = time + delta;
+    if (mode === 'loop') return {time: next % 1, stop: false};
+    const target = mode === 'checkpoints' ? (time < .28 - 1e-6 ? .28 : .86) : 1;
+    return {time: Math.min(next, target), stop: next >= target};
+  }
+  function resetLearning() {
+    state.cycleT = 0;
+    state.playing = false;
+    isScrubbing = false;
+    updatePlayerUI(evalRepCurve(0));
+  }
+  function useTrajectoryView() {
+    const range = window.RANGE?.[state.exId];
+    if (!range) return;
+    const preset = EX_MAP[state.exId].cams[range.view] || EX_MAP[state.exId].cams.iso;
+    const points = [];
+    // Fit the entire movement once, including the wrong example, rather than
+    // tracking the current hand/foot and making the camera move every frame.
+    for (const wrong of [false,true]) for (const pose of getRangePoses(wrong)) {
+      points.push(pose[range.key]);
+      const side = range.key.endsWith('R') ? 'R' : 'L';
+      if (state.exId === 'standing_calf_raise') {
+        points.push([pose['ft'+side][0],.13,.115]); // planted forefoot pivot
+        points.push(lerp3(pose['ft'+side],pose['kn'+side],.5));
+      } else if (range.key.startsWith('hd')) {
+        points.push(pose['el'+side],pose['sh'+side]);
+      } else if (range.key.startsWith('ft')) {
+        points.push(pose['kn'+side],pose['hip'+side]);
+      } else if (state.exId === 'squat') {
+        points.push(pose.hipL,pose.knL,pose.ftL);
+      } else if (state.exId === 'glute_bridge') {
+        points.push(pose.chest,pose.knL);
+      } else {
+        points.push(pose.pelvis,pose.elL,pose.hdL);
+      }
+    }
+    const valid = points.filter(p=>p && p.every(Number.isFinite));
+    if (!valid.length) return;
+    const pad = state.exId === 'standing_calf_raise' ? .045 : .065;
+    const cp=Math.cos(preset.pitch),sp=Math.sin(preset.pitch),cy=Math.cos(preset.yaw),sy=Math.sin(preset.yaw);
+    const back=[cp*sy,sp,cp*cy],right=[cy,0,-sy],up=[-sp*sy,cp,-sp*cy];
+    const proj = axis => valid.map(p => dot(p, axis));
+    const rVals = proj(right), uVals = proj(up), bVals = proj(back);
+    const rMid = (Math.min(...rVals) + Math.max(...rVals)) * 0.5;
+    const uMid = (Math.min(...uVals) + Math.max(...uVals)) * 0.5;
+    const bMid = (Math.min(...bVals) + Math.max(...bVals)) * 0.5;
+    const target = add(add(scale(right, rMid), scale(up, uMid)), scale(back, bMid));
+    const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight),tanY=Math.tan(21*Math.PI/180),tanX=tanY*aspect;
+    let distance=.45;
+    for (const pt of valid) {
+      const delta=sub(pt, target), depth=dot(delta, back);
+      distance=Math.max(
+        distance,
+        depth + (Math.abs(dot(delta, right)) + pad) / (tanX * 0.80),
+        depth + (Math.abs(dot(delta, up)) + pad) / (tanY * 0.74)
+      );
+    }
+    const baseDist = distance / Math.max(1, .95 / aspect);
+    // Keep closeup at least as tight as the recommended view on the tracked joint.
+    const recCamPos = add(preset.target, scale(back, preset.dist * Math.max(1, .95 / aspect)));
+    const recToTarget = Math.max(0.5, dot(sub(recCamPos, target), back)) / Math.max(1, .95 / aspect);
+    const fitted = Math.min(baseDist, recToTarget * 0.90);
+    let minKeyDist = 0.45;
+    for (const wrong of [false,true]) for (const pose of getRangePoses(wrong)) {
+      const pt = pose[range.key];
+      if (!pt || !pt.every(Number.isFinite)) continue;
+      const delta = sub(pt, target), depth = dot(delta, back);
+      minKeyDist = Math.max(
+        minKeyDist,
+        depth + (Math.abs(dot(delta, right)) + 0.05) / (tanX * 0.84),
+        depth + (Math.abs(dot(delta, up)) + 0.05) / (tanY * 0.80)
+      );
+    }
+    // The normal renderer adds portrait-aspect compensation. Store the inverse
+    // here so the fitted camera distance is applied exactly once.
+    state.activeCam='trajectory';
+    state.camGoal={yaw:preset.yaw,pitch:preset.pitch,dist:Math.max(fitted, minKeyDist / Math.max(1, .95 / aspect)),target};
+    renderUI();
+  }
+  window.addEventListener('resize',()=>{if(state.activeCam==='trajectory')useTrajectoryView();});
+  function useRangeView() {
+    const view = window.RANGE?.[state.exId]?.view || 'iso';
+    const c = EX_MAP[state.exId].cams[view] || EX_MAP[state.exId].cams.iso;
+    state.activeCam = view;
+    state.camGoal = {yaw:c.yaw, pitch:c.pitch, dist:c.dist, target:[...c.target]};
+    renderUI();
+  }
+  let lastRangeId = '', playerKey = '';
+  function updatePlayerUI(rep) {
+    const range = window.RANGE?.[state.exId];
+    if (range && lastRangeId!==state.exId) {
+      lastRangeId=state.exId;
+      document.getElementById('rangePart').textContent = range.part + '的运动范围';
+      document.getElementById('rangeStart').textContent = range.start;
+      document.getElementById('rangeEnd').textContent = range.end;
+      document.getElementById('rangeRoute').textContent = range.route;
+      document.getElementById('rangeStop').textContent = '' + range.stop;
+    }
+    const nextKey = [state.exId, state.playing, state.playMode, state.speed, state.cycleT, comparisonMode].join('|');
+    if (nextKey === playerKey) return;
+    playerKey = nextKey;
+    document.querySelector('.range-direction').textContent = state.cycleT >= .48 && state.cycleT < .86 ? '←' : '→';
+    document.getElementById('rangeBar').style.setProperty('--range-progress', `${clamp(rep.p,0,1)*100}%`);
+    document.getElementById('btnRangeStart').setAttribute('aria-pressed', String(rep.p < .01));
+    document.getElementById('btnRangeEnd').setAttribute('aria-pressed', String(rep.p > .99));
+    const finished = state.cycleT >= (state.playMode === 'checkpoints' ? .86 : 1) - 1e-6;
+    document.getElementById('rangeStatus').textContent = comparisonMode === 'endpoints' ? '起止对照' : state.playing ? (state.cycleT < .28 ? '前往终点' : state.cycleT < .48 ? '终点停顿' : state.cycleT < .86 ? '控制回程' : '回到起点') : finished ? '完成一次' : rep.p > .99 ? '终点 · 停下来观察' : rep.p < .01 ? '起点 · 准备好再播放' : '已暂停 · 观察当前位置';
+    const label = state.playMode === 'checkpoints' ? (state.cycleT < .28 - 1e-6 ? '播放到终点' : finished ? '再学一次' : '播放回程') : finished ? '重播一次' : state.playMode === 'loop' ? '开始循环' : '播放一次';
+    document.getElementById('btnPlayPause').textContent = state.playing ? '暂停' : label;
+    phaseSlider.value = Math.round(state.cycleT * 1000);
+    phasePct.textContent = Math.round(state.cycleT * 100) + '%';
+    document.getElementById('speedSummary').textContent = state.speed + '×' + (state.speed < 1 ? ' 慢放' : ' 正常');
+    document.querySelectorAll('[data-play-mode]').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.playMode === state.playMode)));
+  }
+
+  const comparisonLabels = document.getElementById('comparisonLabels');
+  const viewportWrap = document.getElementById('viewportWrap');
+  let comparisonMode = 'single';
+  function setComparisonMode(mode) {
+    comparisonMode = ['endpoints','forms'].includes(mode) ? mode : 'single';
+    document.querySelectorAll('[data-comparison]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.comparison===comparisonMode)));
+    document.querySelector('.learning-stage').dataset.mode = comparisonMode;
+    document.querySelector('.learning-layout').dataset.mode = comparisonMode;
+    viewportWrap.classList.toggle('is-paired', comparisonMode !== 'single');
+    comparisonLabels.hidden = comparisonMode === 'single';
+    effortUIKey = '';
+    if (comparisonMode !== 'single') {
+      state.wrongForm = false;
+      if (comparisonMode === 'endpoints') state.playing = false;
+    }
+    renderUI();
+    updatePlayerUI(evalRepCurve(state.cycleT));
+  }
+  document.querySelectorAll('[data-comparison]').forEach(b=>b.addEventListener('click',()=>setComparisonMode(b.dataset.comparison)));
+  const leaveEndpoints = () => { if (comparisonMode === 'endpoints') setComparisonMode('single'); };
+  document.getElementById('btnPlayPause').addEventListener('click', leaveEndpoints, true);
+  phaseSlider.addEventListener('pointerdown', leaveEndpoints, true);
+  phaseSlider.addEventListener('input', leaveEndpoints, true);
+  document.getElementById('coachPhases').addEventListener('click', e => {
+    if (e.target.closest('[data-stage]')) leaveEndpoints();
+  }, true);
+  document.getElementById('coachStart').addEventListener('click', leaveEndpoints, true);
+
+  function renderComparison(rep) {
+    if (comparisonMode === 'single') return false;
+    // Both panels use one GL context and the same orbit camera. Only aspect changes.
+    const stacked = canvas.clientWidth < 600;
+    const width = canvas.width, height = canvas.height;
+    const split = Math.floor((stacked ? height : width)/2);
+    const panels = stacked
+      ? [[0,height-split,width,split],[0,0,width,height-split]]
+      : [[0,0,split,height],[split,0,width-split,height]];
+    const savedList=drawList, savedPose=teachingPose, savedMatrix=viewProj, savedCamera=camPos;
+    const savedLabels=state.showLabels;
+    const range=window.RANGE[state.exId];
+    const labels=comparisonMode==='endpoints'?['起点 · '+range.start,'终点 · '+range.end]:['标准动作','错误示范'];
+    comparisonLabels.classList.toggle('is-stacked',stacked);
+    comparisonLabels.children[0].textContent=labels[0];
+    comparisonLabels.children[1].textContent=labels[1];
+    comparisonLabels.children[1].classList.toggle('is-wrong',comparisonMode==='forms');
+    // Projected annotations belong to one projection and are hidden in paired mode.
+    gl.enable(gl.SCISSOR_TEST);
+    try {
+      state.showLabels=false;
+      panels.forEach(([x,y,w,h],index)=>{
+        gl.viewport(x,y,w,h);
+        gl.scissor(x,y,w,h);
+        gl.depthMask(true);
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+        const aspect=w/Math.max(1,h), distance=state.cam.dist*Math.max(1,.95/aspect);
+        const cp=Math.cos(state.cam.pitch),sp=Math.sin(state.cam.pitch),cy=Math.cos(state.cam.yaw),sy=Math.sin(state.cam.yaw);
+        camPos=[state.cam.target[0]+distance*cp*sy,state.cam.target[1]+distance*sp,state.cam.target[2]+distance*cp*cy];
+        viewProj=mat4Mul(mat4Perspective(42*Math.PI/180,aspect,.08,30),mat4LookAt(camPos,state.cam.target,[0,1,0]));
+        drawList=[];
+        teachingPose=null;
+        const panelRep=comparisonMode==='endpoints'?{...rep,p:index,bottomStretch:0}:rep;
+        buildScene(state.exId,panelRep,comparisonMode==='forms' && index===1);
+        renderSceneGeometry();
+      });
+    } finally {
+      gl.disable(gl.SCISSOR_TEST);
+      gl.viewport(0,0,width,height);
+      drawList=savedList; teachingPose=savedPose; viewProj=savedMatrix; camPos=savedCamera;
+      state.showLabels=savedLabels;
+    }
+    if (comparisonMode==='forms') {
+      const cue=window.EFFORT?.[state.exId];
+      if (cue) {
+        effortTarget.textContent='错误示范：'+cue.wrong;
+        effortFeel.textContent='纠正：'+cue.fix;
+      }
+    }
+    return true;
+  }
+
+  function renderSceneGeometry() {
+    // Grid
+    gl.useProgram(lineProg);
+    gl.uniformMatrix4fv(lineLoc.uMVP, false, viewProj);
+    gl.uniform4fv(lineLoc.uColor, state.isLight ? [0.76,0.79,0.84,0.75] : [0.22,0.25,0.32,0.75]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, GRID.buf);
+    gl.enableVertexAttribArray(lineLoc.aPos);
+    gl.vertexAttribPointer(lineLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.LINES, 0, GRID.count);
+
+    // Meshes
+    gl.useProgram(meshProg);
+    gl.uniform3fv(meshLoc.uCamPos, camPos);
+    gl.uniform1f(meshLoc.uIsLightTheme, state.isLight ? 1.0 : 0.0);
+    gl.uniform3fv(meshLoc.uBgColor, state.isLight ? [0.93, 0.945, 0.965] : [0.095, 0.105, 0.135]);
+    gl.depthMask(true);
+    for (let i=0; i<drawList.length; i++) if (drawList[i].alpha >= 0.99) renderMesh(drawList[i]);
+    gl.depthMask(false);
+    for (let i=0; i<drawList.length; i++) if (drawList[i].alpha < 0.99) renderMesh(drawList[i]);
+    gl.depthMask(true);
   }
 
   function frame(now) {
@@ -2185,19 +2604,22 @@
     }
 
     if (state.playing && !isScrubbing) {
-      state.cycleT = (state.cycleT + (dt * state.speed) / 3.6) % 1.0;
-      phaseSlider.value = Math.round(state.cycleT * 1000);
-      phasePct.textContent = Math.round(state.cycleT * 100) + '%';
+      const next = advancePlayback(state.cycleT, (dt * state.speed) / 3.6, state.playMode);
+      state.cycleT = next.time;
+      if (next.stop) state.playing = false;
     }
 
     const rep = evalRepCurve(state.cycleT);
+    updatePlayerUI(rep);
     drawList = [];
     teachingPose = null;
-    buildScene(state.exId, rep, state.wrongForm);
-    buildTeachingGeometry();
+    if (comparisonMode==='single') {
+      buildScene(state.exId, rep, state.wrongForm);
+      buildTeachingGeometry();
+    }
 
     if (state.wrongForm) {
-      phaseText.textContent = '错误示范';
+      phaseText.textContent = state.showGuides ? '错误示范 · 虚线为标准轨迹' : '错误示范';
       phaseDot.style.background = 'var(--error)';
     } else {
       phaseText.textContent = rep.phase;
@@ -2222,29 +2644,13 @@
     ];
     viewProj = mat4Mul(mat4Perspective(42*Math.PI/180, canvas.width/Math.max(1,canvas.height), 0.08, 30), mat4LookAt(camPos, state.cam.target, [0,1,0]));
 
+    if(comparisonMode==='single') updateRangePath(rep);
     updateEffortUI();
     updateTeaching(rep);
 
-    // Grid
-    gl.useProgram(lineProg);
-    gl.uniformMatrix4fv(lineLoc.uMVP, false, viewProj);
-    gl.uniform4fv(lineLoc.uColor, state.isLight ? [0.76,0.79,0.84,0.75] : [0.22,0.25,0.32,0.75]);
-    gl.bindBuffer(gl.ARRAY_BUFFER, GRID.buf);
-    gl.enableVertexAttribArray(lineLoc.aPos);
-    gl.vertexAttribPointer(lineLoc.aPos, 3, gl.FLOAT, false, 0, 0);
-    gl.drawArrays(gl.LINES, 0, GRID.count);
+    if (!renderComparison(rep)) renderSceneGeometry();
 
-    // Meshes
-    gl.useProgram(meshProg);
-    gl.uniform3fv(meshLoc.uCamPos, camPos);
-    gl.uniform1f(meshLoc.uIsLightTheme, state.isLight ? 1.0 : 0.0);
-    gl.depthMask(true);
-    for (let i=0; i<drawList.length; i++) if (drawList[i].alpha >= 0.99) renderMesh(drawList[i]);
-    gl.depthMask(false);
-    for (let i=0; i<drawList.length; i++) if (drawList[i].alpha < 0.99) renderMesh(drawList[i]);
-    gl.depthMask(true);
-
-  requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
   }
 
   // Orbit & Zoom
@@ -2267,7 +2673,7 @@
     if (activePtrs.size === 2 && pinchDist) {
       const pts = [...activePtrs.values()];
       const nd = Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
-      state.cam.dist = clamp(state.cam.dist * (pinchDist / Math.max(10, nd)), 1.35, 5.5);
+      state.cam.dist = clamp(state.cam.dist * (pinchDist / Math.max(10, nd)), state.activeCam==='trajectory' ? .3 : 1.35, 5.5);
       pinchDist = nd; return;
     }
     if (!dragging) return;
@@ -2281,7 +2687,7 @@
   canvas.addEventListener('pointercancel', endPtr);
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault(); state.camGoal = null;
-    state.cam.dist = clamp(state.cam.dist * (1 + e.deltaY * 0.001), 1.35, 5.5);
+    state.cam.dist = clamp(state.cam.dist * (1 + e.deltaY * 0.001), state.activeCam==='trajectory' ? .3 : 1.35, 5.5);
   }, { passive: false });
 
   // UI Render & Event Wiring
@@ -2331,8 +2737,9 @@
 
     // 4) Correct vs Wrong, Camera & Speed Buttons
     const btnC = document.getElementById('btnFormCorrect'), btnW = document.getElementById('btnFormWrong');
-    btnC.className = 'px-2.5 py-1.5 rounded-md font-medium transition-colors ' + (!state.wrongForm ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
-    btnW.className = 'px-2.5 py-1.5 rounded-md font-medium transition-colors ' + (state.wrongForm ? 'bg-[var(--error)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+    const isSingle = comparisonMode === 'single';
+    btnC.className = 'px-2.5 py-1.5 rounded-md font-medium transition-colors ' + (isSingle && !state.wrongForm ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+    btnW.className = 'px-2.5 py-1.5 rounded-md font-medium transition-colors ' + (isSingle && state.wrongForm ? 'bg-[var(--error)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
 
     document.querySelectorAll('.cam-btn').forEach(btn => {
       const act = btn.dataset.cam === state.activeCam;
@@ -2352,17 +2759,19 @@
     if (!ex) return;
     state.cat = ex.cat;
     state.exId = id;
-    state.activeCam = 'iso';
+    state.activeCam = window.RANGE?.[id]?.view || 'iso';
+    state.wrongForm = false;
     state.cycleT = 0;
     state.region = ex.cat === 'legs' ? (id==='glute_bridge'?'hip':id==='standing_calf_raise'?'ankle':'knee') : 'elbow';
     phaseSlider.value = 0;
     phasePct.textContent = '0%';
-    const c = ex.cams.iso;
+    const c = ex.cams[state.activeCam] || ex.cams.iso;
     state.camGoal = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: [...c.target] };
     renderUI();
   }
 
   document.querySelectorAll('.cam-btn').forEach(btn => btn.addEventListener('click', () => {
+    if (btn.dataset.cam === 'trajectory') { useTrajectoryView(); return; }
     const c = EX_MAP[state.exId].cams[btn.dataset.cam];
     if (c) { state.activeCam = btn.dataset.cam; state.camGoal = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: [...c.target] }; renderUI(); }
   }));
@@ -2370,29 +2779,53 @@
   document.getElementById('btnFormWrong').addEventListener('click', () => setFormMode(true));
   document.getElementById('chkMuscles').addEventListener('change', (e) => { state.showMuscles = e.target.checked; });
   document.getElementById('chkGuides').addEventListener('change', (e) => { state.showGuides = e.target.checked; });
-  document.getElementById('btnZoomIn').addEventListener('click', () => { state.camGoal = null; state.cam.dist = clamp(state.cam.dist * 0.85, 1.35, 5.5); });
-  document.getElementById('btnZoomOut').addEventListener('click', () => { state.camGoal = null; state.cam.dist = clamp(state.cam.dist * 1.18, 1.35, 5.5); });
-  document.getElementById('btnResetCam').addEventListener('click', () => {
-    const c = EX_MAP[state.exId].cams.iso;
-    state.activeCam = 'iso';
-    state.camGoal = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: [...c.target] };
-    renderUI();
-  });
+  document.getElementById('btnZoomIn').addEventListener('click', () => { state.camGoal = null; state.cam.dist = clamp(state.cam.dist * 0.85, state.activeCam==='trajectory' ? .3 : 1.35, 5.5); });
+  document.getElementById('btnZoomOut').addEventListener('click', () => { state.camGoal = null; state.cam.dist = clamp(state.cam.dist * 1.18, state.activeCam==='trajectory' ? .3 : 1.35, 5.5); });
+  document.getElementById('btnResetCam').addEventListener('click', useRangeView);
   const btnPlay = document.getElementById('btnPlayPause');
-  btnPlay.textContent = state.playing ? '暂停' : '播放';
-  btnPlay.addEventListener('click', () => { state.playing = !state.playing; btnPlay.textContent = state.playing ? '暂停' : '播放'; });
-  document.querySelectorAll('.speed-btn').forEach(btn => btn.addEventListener('click', () => { state.speed = parseFloat(btn.dataset.speed); renderUI(); }));
-  phaseSlider.addEventListener('pointerdown', () => { isScrubbing = true; });
-  phaseSlider.addEventListener('input', () => { state.cycleT = parseInt(phaseSlider.value, 10) / 1000; phasePct.textContent = Math.round(state.cycleT * 100) + '%'; });
+  btnPlay.addEventListener('click', () => {
+    if (state.playing) state.playing = false;
+    else {
+      if (state.cycleT >= (state.playMode === 'checkpoints' ? .86 : 1) - 1e-6) state.cycleT = 0;
+      state.playing = true;
+    }
+    updatePlayerUI(evalRepCurve(state.cycleT));
+  });
+  document.querySelectorAll('[data-play-mode]').forEach(btn => btn.addEventListener('click', () => {
+    leaveEndpoints();
+    state.playMode = btn.dataset.playMode;
+    state.cycleT = 0;
+    state.playing = true;
+    updatePlayerUI(evalRepCurve(state.cycleT));
+  }));
+  document.querySelectorAll('.speed-btn').forEach(btn => btn.addEventListener('click', () => {
+    state.speed = parseFloat(btn.dataset.speed);
+    btn.closest('details').open = false;
+    renderUI();
+  }));
+  phaseSlider.addEventListener('pointerdown', () => { isScrubbing = true; state.playing = false; });
+  phaseSlider.addEventListener('input', () => {
+    state.playing = false;
+    state.cycleT = parseInt(phaseSlider.value, 10) / 1000;
+    updatePlayerUI(evalRepCurve(state.cycleT));
+  });
   const endScrub = () => { isScrubbing = false; };
   phaseSlider.addEventListener('pointerup', endScrub);
+  phaseSlider.addEventListener('pointercancel', endScrub);
   phaseSlider.addEventListener('change', endScrub);
+  window.addEventListener('pointerup', endScrub);
+  document.getElementById('btnRangeStart').addEventListener('click', () => jumpTeachingStage(0, 0));
+  document.getElementById('btnRangeEnd').addEventListener('click', () => jumpTeachingStage(1, .28));
+  document.getElementById('btnRangeView').addEventListener('click', useRangeView);
 
   document.getElementById('btnThemeToggle').addEventListener('click', () => {
     document.documentElement.classList.toggle('light');
     window.dispatchEvent(new Event('themechange'));
   });
   renderUI();
+  useRangeView();
+  state.cam=state.camGoal; state.camGoal=null;
+  updatePlayerUI(evalRepCurve(state.cycleT));
   requestAnimationFrame(frame);
 })();
 </script>
