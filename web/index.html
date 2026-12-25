@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>健身空间 · 全部位 3D 动作建模库（5 大部位 · 22 动作）</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="./utilities.css" />
+  <link rel="stylesheet" href="coach.css" />
+  <script src="coach-data.js"></script>
+  <script src="effort.js"></script>
   <style>
     :root {
       --background: #0f1117;
@@ -64,7 +67,7 @@
           <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-sm shrink-0">3D</span>
           <div class="min-w-0">
             <h1 class="text-base sm:text-lg font-semibold leading-tight truncate">健身空间 · 全部位 3D 动作建模库</h1>
-            <p class="text-xs text-[var(--muted-foreground)] truncate">胸 5 · 背 5 · 肩 4 · 手臂 3 · 腿 5（新建模 19 个 + 复用已有背部划船 3 个）</p>
+            <p class="text-xs text-[var(--muted-foreground)] truncate">22 个动作 · 逐步看懂每个关节怎么动</p>
           </div>
         </div>
         <button id="btnThemeToggle" title="切换浅色/深色主题" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:bg-[var(--secondary)] transition-colors">浅/深色</button>
@@ -109,7 +112,9 @@
 
         <!-- 3D WebGL Canvas -->
         <div id="viewportWrap" class="relative w-full h-[360px] sm:h-[460px] lg:h-[520px] select-none overflow-hidden">
-          <canvas id="glCanvas" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+          <canvas id="glCanvas" class="w-full h-full cursor-grab active:cursor-grabbing" aria-label="可拖动旋转的动作模型"></canvas>
+          <svg id="effortOverlay" class="effort-overlay" aria-hidden="true"></svg>
+          <svg id="coachOverlay" class="coach-overlay" aria-hidden="true"></svg>
 
           <!-- Top-Left Phase & Wrong Banner -->
           <div class="pointer-events-none absolute top-2.5 left-2.5 flex flex-col gap-1.5 max-w-[76%]">
@@ -117,9 +122,7 @@
               <span id="phaseDot" class="w-2 h-2 rounded-full bg-[var(--primary)] shrink-0"></span>
               <span id="phaseText" class="truncate">发力收缩</span>
             </div>
-            <div id="wrongBanner" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--card)] text-[var(--error)] border border-[var(--error)] shadow-sm">
-              <span>错误示范：琥珀黄区域为代偿/受伤风险部位</span>
-            </div>
+
           </div>
 
           <!-- Top-Right Zoom / Reset -->
@@ -129,24 +132,20 @@
             <button id="btnResetCam" title="重置视角" class="w-7 h-7 rounded-md bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] text-xs font-semibold hover:bg-[var(--secondary)] shadow-sm">↺</button>
           </div>
 
-          <!-- Bottom-Left Live Telemetry -->
-          <div class="pointer-events-none absolute bottom-2.5 left-2.5 flex flex-wrap gap-1.5 text-xs">
-            <span id="metricPrimary" class="px-2 py-1 rounded bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] shadow-sm font-mono tabular-nums">动作姿态</span>
-            <span id="metricTarget" class="px-2 py-1 rounded bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] shadow-sm">轨迹落点</span>
-            <span id="metricMuscle" class="px-2 py-1 rounded bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] shadow-sm">目标肌群</span>
-          </div>
-
-          <!-- Bottom-Right Drag Hint -->
-          <div class="pointer-events-none absolute bottom-2.5 right-2.5 hidden sm:block text-xs text-[var(--muted-foreground)] bg-[var(--card)] px-2 py-0.5 rounded border border-[var(--border)] shadow-sm">
-            左键拖动旋转 · 滚轮缩放
-          </div>
         </div>
 
+        <div id="effortStrip" class="effort-strip">
+          <div class="effort-copy"><strong id="effortTarget"></strong><p id="effortFeel"></p></div>
+          <button id="btnEffortForm" class="effort-toggle" type="button">看错误示范</button>
+        </div>
+
+        <div id="coachPhases" class="coach-progress" aria-label="点击阶段暂停观察"></div>
         <!-- Playback & Scrubber Controls -->
         <div class="flex flex-wrap items-center gap-2.5 px-3 py-2.5 border-t border-[var(--card-border)] text-xs">
           <button id="btnPlayPause" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium min-w-[68px] text-center">暂停</button>
           <div class="inline-flex items-center rounded-md border border-[var(--border)] overflow-hidden">
-            <button data-speed="0.45" class="speed-btn px-2 py-1.5 transition-colors">0.5× 慢放</button>
+            <button data-speed="0.25" class="speed-btn px-2 py-1.5 transition-colors">0.25×</button>
+            <button data-speed="0.5" class="speed-btn px-2 py-1.5 transition-colors">0.5× 慢放</button>
             <button data-speed="1.0" class="speed-btn px-2 py-1.5 transition-colors">1.0× 正常</button>
           </div>
           <div class="flex-1 flex items-center gap-2 min-w-[160px]">
@@ -159,7 +158,17 @@
 
       <!-- Right: Coaching Details & Legend -->
       <aside class="lg:col-span-4 flex flex-col gap-3">
-        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col gap-3">
+        <section class="coach-panel" aria-label="分步动作教练">
+          <div class="coach-top"><h3>分步讲解</h3><button id="coachStart" class="coach-start">回到起始位</button></div>
+          <div class="coach-live"><strong id="coachLiveTitle"></strong><p id="coachLiveMotion"></p><span id="coachBreath" class="coach-breath"></span></div>
+          <div class="coach-controls"><span>点部位，看关节与动作</span><label><input id="coachLabels" type="checkbox" checked /> 显示标注</label></div>
+          <div id="coachRegions" class="coach-regions" aria-label="选择观察部位"></div>
+          <p id="coachDetail" class="coach-detail"></p>
+          <p id="coachSetup" class="coach-setup"></p>
+          <p class="coach-safety">先用徒手或轻重量练习。出现关节刺痛、夹痛或头晕就停止；示意角度与比例不作为个人活动范围标准。</p>
+        </section>
+        <details class="rounded-xl border border-[var(--border)] bg-[var(--card)]"><summary class="px-4 py-3 cursor-pointer text-sm font-semibold">完整动作要点</summary>
+        <div class="p-4 flex flex-col gap-3">
           <div class="flex items-start justify-between gap-2">
             <div>
               <h2 id="infoTitle" class="text-base font-semibold leading-snug">跪姿俯卧撑</h2>
@@ -193,14 +202,12 @@
             <span id="infoFeel"></span>
           </div>
 
-          <div class="rounded-lg p-2.5 bg-[var(--secondary)] border border-[var(--warning)] text-xs leading-relaxed">
-            <div class="font-semibold text-[var(--warning)] mb-0.5">常见错误与自检（点上方「常见错误对比」看 3D）</div>
-            <div id="infoMistake"></div>
-          </div>
+
         </div>
 
+        </details>
         <!-- Muscle Color Legend -->
-        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col gap-2.5 text-xs">
+        <details class="rounded-xl border border-[var(--border)] bg-[var(--card)]"><summary class="px-4 py-3 cursor-pointer text-sm font-semibold">肌群颜色图例</summary><div class="p-4 flex flex-col gap-2.5 text-xs">
           <div class="flex items-center justify-between">
             <span class="font-semibold">3D 肌群发光图例</span>
             <span class="text-[var(--muted-foreground)]">5 大部位 · 22 个动作</span>
@@ -215,6 +222,7 @@
             <div class="flex items-center gap-2 col-span-2 pt-1 border-t border-[var(--card-border)]"><span class="w-3 h-3 rounded-full shrink-0" style="background:#eab308; box-shadow:0 0 8px #eab308;"></span><span>琥珀黄 = 错误示范中的代偿/受伤风险部位</span></div>
           </div>
         </div>
+        </details>
       </aside>
     </main>
   </div>
@@ -237,14 +245,14 @@
     {
       id: 'kneeling_pushup', cat: 'chest', name: '跪姿俯卧撑', badge: '胸大肌整体',
       subtitle: '自重基础推胸 · 膝盖到头保持一条直线',
-      equip: '瑜伽垫 / 自重', cue: '手肘 45° 后收', target: '胸口贴近地面',
+      equip: '瑜伽垫 / 自重', cue: '大臂向斜后方收', target: '胸口贴近地面',
       feel: '下放时胸口有拉伸感，推起时两手像把地面往中间夹紧，胸肌发胀。',
-      mistake: '最容易「塌腰撅屁股」或「手肘向外打开 90° 成大字型」伤肩。保持核心收紧成平板、手肘向斜后方 45° 收！',
+      mistake: '留意塌腰、抬髋或手肘过度向外张开。收紧腹部，让手肘朝斜后方弯曲。',
       steps: [
         '双膝跪垫、小腿微抬交叉，双手略宽于肩撑地，位于胸口正下方。',
         '收紧腹部与臀部，让<strong>膝盖 → 髋 → 肩 → 头</strong>保持一条笔直斜线（绿色参考线）。',
         '吸气慢放，手肘向身体斜后方约 <strong>45°</strong> 弯曲，直到胸口接近地面。',
-        '呼气推起至手臂接近伸直（肘微屈不锁死），顶峰夹紧胸肌停半秒。'
+        '呼气推起至手臂接近伸直，肘部自然微屈，停顿片刻。'
       ],
       cams: {
         iso:   { yaw: 0.92, pitch: 0.32, dist: 2.35, target: [0, 0.34, 0.05] },
@@ -255,14 +263,14 @@
     },
     {
       id: 'smith_bench', cat: 'chest', name: '史密斯卧推', badge: '胸肌中部厚度',
-      subtitle: '固定垂直轨道 · 安全稳定推大重量',
+      subtitle: '固定轨道 · 控制杠铃上下移动',
       equip: '史密斯机 + 平凳', cue: '杠铃落中下胸', target: '垂直上下轨道',
       feel: '肩胛骨收紧贴紧凳面、沉肩挺胸，推起时胸大肌中缝明显挤压。',
-      mistake: '落杠位置太高（压到脖子/锁骨）+ 手肘张开 90° 会让前肩剧痛；屁股离开凳面起桥过度会伤腰。',
+      mistake: '留意杠铃落点过高、手肘过度外张或臀部离开凳面。调整凳子位置，保持身体稳定。',
       steps: [
         '平凳摆正，躺下后让史密斯杠铃正对<strong>乳头连线 / 中下胸</strong>上方，双脚稳踩地面。',
         '肩胛骨后缩下沉贴紧凳面，双手宽于肩正握，小臂全程尽量<strong>垂直地面</strong>。',
-        '控制慢放至杠铃轻触或距胸口 2 厘米，大臂与躯干呈约 <strong>50°~60°</strong>。',
+        '控制下放至胸口附近，选择肩部舒适的深度，大臂与躯干保持适当夹角。',
         '沿垂直轨道稳推至接近伸直，顶峰停顿半秒感受胸肌收紧。'
       ],
       cams: {
@@ -274,15 +282,15 @@
     },
     {
       id: 'incline_db_press', cat: 'chest', name: '上斜哑铃卧推', badge: '上胸锁骨束',
-      subtitle: '30° 上斜凳 · 打造饱满上胸线条',
+      subtitle: '上斜凳 · 重点练习上胸',
       equip: '30° 上斜凳 + 哑铃', cue: '微弧线向上推', target: '上胸正上方',
-      feel: '锁骨下方那一整块上胸持续充血，下放时上胸外侧有清晰拉伸感。',
-      mistake: '凳子角度调太陡（>45°）或手肘张成 90° 会全变成练前肩；顶峰别把哑铃重重撞在一起。',
+      feel: '下放时留意胸部的拉伸感，推起时感受胸部发力。',
+      mistake: '凳子过陡或手肘过度外张会改变发力感。推起时避免让哑铃相撞。',
       steps: [
         '卧推凳调至 <strong>30° 上斜</strong>，上背和臀部贴实凳面，双脚踩稳，沉肩挺胸。',
         '双手握哑铃置于上胸两侧，手肘略微向内收（与躯干约 <strong>45°~55°</strong>），小臂垂直地面。',
         '呼气沿微微向内收敛的弧线推向天花板（上胸正上方），顶峰两哑铃留一拳距离。',
-        '吸气慢放 2~3 秒至哑铃与上胸齐平，充分拉伸后再推起。'
+        '吸气慢放 2~3 秒至胸部两侧，保持肩部舒适，再推起。'
       ],
       cams: {
         iso:   { yaw: 0.78, pitch: 0.30, dist: 2.45, target: [0, 0.84, 0.04] },
@@ -292,16 +300,16 @@
       }
     },
     {
-      id: 'pec_deck_fly', cat: 'chest', name: '夹胸（蝴蝶机）', badge: '胸肌中缝/孤立',
-      subtitle: '弧线环抱轨迹 · 极致挤压胸大肌',
+      id: 'pec_deck_fly', cat: 'chest', name: '夹胸（蝴蝶机）', badge: '胸大肌',
+      subtitle: '双臂沿弧线向胸前合拢',
       equip: '蝴蝶机夹胸器', cue: '微屈肘环抱大树', target: '胸口正前方合拢',
-      feel: '想象用双肘内侧去靠拢（不是用手掌推），胸口正中间像被向里挤爆。',
+      feel: '合拢时留意胸部发力，双臂沿弧线向前移动。',
       mistake: '含胸驼背让肩膀离开靠垫、耸肩借力，或者手肘大幅弯曲变成「推」而不是「夹」。',
       steps: [
         '调好座椅高度使把手与<strong>胸口中部</strong>齐平，整个上背和肩胛紧贴靠垫。',
-        '挺胸沉肩，双臂打开握把手，手肘保持<strong>微屈固定角度（约 155°）</strong>全程不变。',
+        '挺胸沉肩，双臂打开握把手，手肘保持<strong>自然微屈</strong>，动作中尽量维持这个角度。',
         '呼气像「环抱一棵大树」一样划弧线向胸前合拢，顶峰停顿半秒用力夹胸。',
-        '吸气控制慢放回两侧至胸肌充分拉伸（大臂不超过身体平面太多以免拉伤前肩）。'
+        '吸气控制慢放回两侧，在肩部舒适的范围内拉伸。'
       ],
       cams: {
         iso:   { yaw: 0.72, pitch: 0.30, dist: 2.45, target: [0, 0.92, 0.06] },
@@ -311,14 +319,14 @@
       }
     },
     {
-      id: 'low_cable_fly', cat: 'chest', name: '低位绳索夹胸', badge: '上胸 + 中缝',
-      subtitle: '从低位斜向上夹 · 持续张力雕刻上胸',
+      id: 'low_cable_fly', cat: 'chest', name: '低位绳索夹胸', badge: '胸大肌',
+      subtitle: '从低位斜向上夹胸',
       equip: '龙门架双低位滑轮', cue: '由下向上划弧线', target: '上胸/下巴前方',
-      feel: '从锁骨下方一路斜向内侧收紧，顶峰双手微翻掌心朝上时上胸挤压感极强。',
-      mistake: '千万别弯手肘变成「二头弯举拉上去」，也别大幅后仰甩身借力。',
+      feel: '向上合拢时留意胸部发力，肩膀自然放松。',
+      mistake: '留意手肘不要反复大幅弯曲，避免后仰借力。',
       steps: [
         '龙门架滑轮调至最低位，向前迈一步成前后弓步站稳，身体微前倾约 10° 挺胸。',
-        '双手握 D 形把手置于髋部斜下方，手肘微屈锁定角度。',
+        '双手握 D 形把手置于髋部斜下方，手肘自然微屈，动作中尽量保持角度。',
         '呼气沿斜向上弧线将双手向上、向内夹至<strong>上胸/下巴前方</strong>，顶峰挤压停半秒。',
         '吸气顺着原弧线慢放回斜下方，全程保持绳索张力不断。'
       ],
@@ -332,14 +340,14 @@
 
     // ======================== 背 (5 = 2新 + 3复用) ========================
     {
-      id: 'wide_lat_pulldown', cat: 'back', name: '高位下拉', badge: '背阔肌宽度',
-      subtitle: '宽握长杠 · 拉宽整个背部倒三角',
+      id: 'wide_lat_pulldown', cat: 'back', name: '高位下拉', badge: '背阔肌',
+      subtitle: '宽握横杠 · 双肘向下拉',
       equip: '高位下拉机 + 宽把', cue: '沉肩·肘向下收', target: '锁骨 / 上胸口',
       feel: '先沉肩再拉，感觉腋下两侧背阔肌像扇子一样往下收紧，而不是手臂硬拽。',
       mistake: '身体大幅后仰变成划船借力、耸肩缩脖子、或把横杠拉太低压到肚子。',
       steps: [
-        '大腿卡紧压腿垫，双手宽于肩约 1.5 倍正握横杠，身体微后倾约 <strong>12°</strong> 挺胸。',
-        '底端（顶峰伸展）允许肩膀微微向上放开，充分拉长背阔肌。',
+        '大腿卡紧压腿垫，双手略宽于肩正握横杠，身体自然微后倾，胸部抬起。',
+        '双臂向上伸展时，肩膀可自然向上移动。',
         '启动时<strong>先沉肩</strong>，想着把双肘向身体两侧下方压，把横杠拉到<strong>上胸/锁骨</strong>附近。',
         '顶峰夹背停顿半秒，再控制慢放回上方。'
       ],
@@ -351,15 +359,15 @@
       }
     },
     {
-      id: 'close_lat_pulldown', cat: 'back', name: '窄距下拉', badge: '背阔肌下部/厚度',
-      subtitle: '三角窄把对握 · 深度拉伸背阔肌下沿',
+      id: 'close_lat_pulldown', cat: 'back', name: '窄距下拉', badge: '背阔肌',
+      subtitle: '三角窄把对握 · 双肘向下拉',
       equip: '高位下拉机 + 三角把', cue: '双肘贴躯干前下压', target: '胸骨 / 中胸口',
-      feel: '背阔肌靠下、靠中间区域拉得更长，拉到底时双肘贴着肋骨前侧把背挤实。',
+      feel: '双臂向上伸展时留意背部两侧的拉伸，下拉时感受背部发力。',
       mistake: '手肘往外张开，或含胸低头用三头肌往下压。保持挺胸微后仰、肘部顺身前往下走。',
       steps: [
         '换装三角对握把，大腿固定在挡板下，挺胸并微后倾约 <strong>15°</strong>。',
-        '双臂向上充分伸展，感受背阔肌下沿完全拉长。',
-        '呼气先沉肩，双肘<strong>贴近躯干前侧</strong>笔直向下拉，把三角把拉至<strong>胸骨/中胸</strong>前。',
+        '双臂向上自然伸展，保持躯干稳定。',
+        '呼气先沉肩，双肘<strong>贴近躯干前侧</strong>向下拉，把三角把拉至<strong>胸骨/中胸</strong>前。',
         '顶峰停半秒夹紧背部，再缓慢有控制地放回最高点。'
       ],
       cams: {
@@ -370,15 +378,15 @@
       }
     },
     {
-      id: 'seated_close_row', cat: 'back', name: '坐姿窄距划船', badge: '中背厚度', reused: true,
-      subtitle: '已有模型复用 · 三角把，手肘贴身拉向肚子',
+      id: 'seated_close_row', cat: 'back', name: '坐姿窄距划船', badge: '中背肌群', reused: true,
+      subtitle: '三角把 · 手肘贴身拉向腹部',
       equip: '坐姿划船机 + 三角把', cue: '手肘贴身直后拉', target: '肚脐 / 腹部',
-      feel: '背中间往里夹紧，像把一支笔牢牢夹在两块肩胛骨中间。',
+      feel: '向后拉时留意肩胛骨自然靠近，感受背部中间发力。',
       mistake: '耸肩、手肘外张或大幅后仰用下背甩重量。保持躯干稳定挺直、沉肩贴肘。',
       steps: [
         '双脚稳踩踏板、膝盖微屈，上半身挺直微挺胸，双手并拢握三角把。',
         '前放时肩胛骨微向前打开充分拉伸中背。',
-        '手肘<strong>贴紧身体两侧</strong>往后拉，拉到把手轻碰<strong>肚子</strong>。',
+        '手肘<strong>靠近身体两侧</strong>往后拉，将把手拉至<strong>腹部附近</strong>。',
         '顶峰夹紧肩胛骨停半秒，再控制慢放。'
       ],
       cams: {
@@ -389,15 +397,15 @@
       }
     },
     {
-      id: 'seated_wide_row', cat: 'back', name: '坐姿宽距划船', badge: '上背宽度', reused: true,
-      subtitle: '已有模型复用 · 直杠宽把，手肘外展 ~70° 拉向上胸',
-      equip: '坐姿划船机 + 宽把', cue: '手肘斜外打开 ~70°', target: '胸口上方一点',
+      id: 'seated_wide_row', cat: 'back', name: '坐姿宽距划船', badge: '上背肌群', reused: true,
+      subtitle: '直杠宽把 · 手肘斜向外拉',
+      equip: '坐姿划船机 + 宽把', cue: '手肘斜外打开 ~70°', target: '胸前',
       feel: '和窄距正好相反：手肘张开往后拉，酸胀更靠上、靠外（上背与后肩）。',
-      mistake: '手肘掉下来贴身（变成窄距）或耸肩缩脖子。',
+      mistake: '留意手肘向下贴身或耸肩，保持肩颈自然。',
       steps: [
         '双手比肩宽正握直杠宽把，双脚蹬稳，躯干挺直不后仰。',
         '拉起时<strong>手肘向斜外方打开（约 70°）</strong>。',
-        '横杠拉向<strong>胸口上方一点</strong>，感受上背与后肩同步收紧。',
+        '横杠拉向<strong>胸前</strong>，感受上背与后肩同步收紧。',
         '顶峰停半秒，慢放回位。'
       ],
       cams: {
@@ -409,14 +417,14 @@
     },
     {
       id: 'db_row', cat: 'back', name: '哑铃划船', badge: '单边背外侧', reused: true,
-      subtitle: '已有模型复用 · 左膝左手撑凳，肘顶天花板往裤兜拉',
-      equip: '卧推凳 + 5kg 哑铃', cue: '肘顶天花板·贴腿向后', target: '裤兜 / 胯部',
-      feel: '顶峰停半秒，右侧背外侧（腋下后方）发力明显；底端肩膀微坠充分拉伸。',
-      mistake: '手臂酸背没感觉通常是拉太高（拉向胸口）或转身甩重量/弓背。',
+      subtitle: '左膝左手撑凳，右肘向后拉',
+      equip: '卧推凳 + 适合自己的哑铃', cue: '手肘向后 · 哑铃靠近身体', target: '裤兜 / 胯部',
+      feel: '向上拉时留意右侧背部发力，慢放时让手臂自然伸展。',
+      mistake: '留意是否拉得过高、转身借力或弓背。可减轻重量，保持躯干稳定。',
       steps: [
         '<strong>左膝跪凳、左手撑凳前端、右脚踩地</strong>，背放平像桌子，下巴微收看地面前方。',
-        '右手握 5kg 哑铃自然垂下，底端右肩微下坠充分拉伸。',
-        '想着<strong>把手肘往天花板顶</strong>，哑铃贴大腿弧线走向<strong>裤兜（胯部）</strong>。',
+        '右手握适合自己的哑铃自然垂下，肩膀自然放松。',
+        '让<strong>手肘向后移动</strong>，哑铃沿身体旁的弧线拉向<strong>髋部</strong>。',
         '顶峰停半秒慢放，全程躯干不跟着旋转。'
       ],
       cams: {
@@ -430,14 +438,14 @@
     // ======================== 肩 (4) ========================
     {
       id: 'smith_shoulder_press', cat: 'shoulders', name: '坐姿史密斯推肩', badge: '三角肌前/中束',
-      subtitle: '固定垂直轨道 · 安全高效打造立体肩宽',
+      subtitle: '固定轨道 · 坐姿向上推举',
       equip: '史密斯机 + 高靠背凳', cue: '肘微前收·小臂垂直', target: '下巴 → 头顶上方',
       feel: '肩部前侧与外侧（前中束）稳稳顶起重量，下放至下巴高度保持张力。',
-      mistake: '腰部大幅离开靠垫顶腰借力（变成上斜卧推且伤腰），或手肘完全向两侧展开撞击肩峰。',
+      mistake: '留意腰部大幅离开靠垫或手肘过度外张。减轻重量并调整姿势。',
       steps: [
         '高靠背凳调至约 <strong>80° 近垂直</strong>，背部和腰部稳贴靠垫，杠铃在面部正前方。',
         '双手略宽于肩正握，手肘放在身体略靠前的<strong>肩胛骨平面（约 30°）</strong>，小臂垂直地面。',
-        '呼气沿垂直轨道推至接近伸直（肘微屈不锁死、不耸肩）。',
+        '呼气沿轨道推至手臂接近伸直，肘部自然微屈，避免耸肩。',
         '吸气慢放至杠铃约与<strong>下巴/嘴唇</strong>齐平，停顿衔接下一次。'
       ],
       cams: {
@@ -449,14 +457,14 @@
     },
     {
       id: 'lateral_raise', cat: 'shoulders', name: '侧平举', badge: '三角肌中束',
-      subtitle: '肩宽核心动作 · 肘部领跑抬至与肩同高',
+      subtitle: '双臂斜向侧前方抬起',
       equip: '轻量哑铃', cue: '斜前 20°·抬至肩平', target: '双肘与肩同高',
-      feel: '肩膀正外侧（中束）发酸发胀，不是脖子两侧（斜方肌）发紧。',
-      mistake: '耸肩缩脖子、甩腰借力、或举得高过头顶都会让斜方肌抢功。重量宁轻勿重！',
+      feel: '抬起时留意肩膀外侧发力，肩颈自然放松。',
+      mistake: '留意耸肩、甩腰借力或抬得过高。选择能稳定控制的重量。',
       steps: [
         '双脚与肩同宽站稳，核心收紧，躯干微前倾约 8°，沉肩不耸肩。',
         '手肘微屈固定，沿身体略靠前约 <strong>20°（肩胛平面）</strong>向两侧打开抬起。',
-        '想着「用肘部往远处甩起」，抬至<strong>哑铃与肩膀同高</strong>即停顿半秒。',
+        '双臂平稳抬至<strong>接近肩高</strong>，停顿片刻。',
         '控制慢放回大腿外侧，底端保留一点点角度维持持续张力。'
       ],
       cams: {
@@ -467,8 +475,8 @@
       }
     },
     {
-      id: 'face_pull', cat: 'shoulders', name: '面拉', badge: '后束 + 肩袖健康',
-      subtitle: '拉向额头同时外旋 · 改善圆肩驼背神动作',
+      id: 'face_pull', cat: 'shoulders', name: '面拉', badge: '三角肌后束 / 肩袖',
+      subtitle: '拉向额头，双手向两侧打开',
       equip: '高位滑轮 + 双头绳索', cue: '拉向额头·双手外旋', target: '耳侧双二头肌姿态',
       feel: '肩膀正后方（后束）和肩胛外侧酸紧，胸口自然打开。',
       mistake: '手肘掉低拉向胸口（没有外旋），或身体大幅后仰靠体重往后拽。',
@@ -487,13 +495,13 @@
     },
     {
       id: 'reverse_pec_deck', cat: 'shoulders', name: '蝴蝶机反向飞鸟', badge: '三角肌后束孤立',
-      subtitle: '面朝靠垫反坐 · 精准轰炸后肩不借力',
+      subtitle: '面朝靠垫反坐 · 双臂水平向后打开',
       equip: '蝴蝶机（调至最前档）', cue: '微屈肘水平向后扫', target: '大臂与肩齐平',
-      feel: '肩膀正后方那一小块孤立灼烧；注意不要刻意猛夹肩胛骨，避免中背抢戏。',
+      feel: '向后打开时留意后肩发力，肩胛骨自然移动。',
       mistake: '耸肩把斜方肌顶起、弯曲手肘变成划船、或胸口离开靠垫借力后仰。',
       steps: [
         '把蝴蝶机双臂调至最前档，<strong>面向靠垫反坐</strong>，胸口稳稳贴住前垫。',
-        '双手前伸握住把手（对握或正握均可），沉肩微屈肘约 160°。',
+        '双手前伸握住把手（对握或正握均可），放松肩颈，手肘微屈。',
         '呼气双臂在肩膀高度沿水平大弧线<strong>向外向后扫</strong>，直至大臂约与身体平面齐平。',
         '顶峰感受后肩收紧停半秒，控制慢放回前方。'
       ],
@@ -508,15 +516,15 @@
     // ======================== 手臂 (3) ========================
     {
       id: 'triceps_pushdown', cat: 'arms', name: '三头下压', badge: '肱三头肌',
-      subtitle: '大臂锁死贴肋骨 · 纯小臂铰链下压',
-      equip: '高位滑轮 + 直杆/绳索', cue: '大臂绝对不动', target: '压至手臂完全伸直',
-      feel: '大臂后侧（拜拜肉位置）强烈收缩绷紧，肩膀和腰背完全不晃动。',
+      subtitle: '上臂靠近身体 · 屈伸肘部下压',
+      equip: '高位滑轮 + 直杆/绳索', cue: '上臂尽量保持稳定', target: '压至手臂接近伸直',
+      feel: '下压时留意上臂后侧发力，肩膀和躯干保持稳定。',
       mistake: '大臂跟着前后摆动、手肘外翻，或者整个人压低胸口用体重往下压。',
       steps: [
         '面向高位滑轮站稳，身体微前倾约 10°，双手握杆约与肩同宽。',
-        '<strong>双肘紧紧夹在身体两侧肋骨旁</strong>，把大臂像钉子一样锁死。',
-        '呼气只动小臂，将横杆沿弧线向下压至<strong>手臂完全伸直</strong>，顶峰挤压三头停半秒。',
-        '吸气慢放回小臂略高于水平面（大臂依旧纹丝不动）。'
+        '让<strong>双肘靠近身体两侧</strong>，上臂尽量保持稳定。',
+        '呼气伸展肘部，将横杆沿弧线压至<strong>手臂接近伸直</strong>，停顿片刻。',
+        '吸气慢放回起始位置，上臂尽量保持稳定。'
       ],
       cams: {
         iso:   { yaw: 1.05, pitch: 0.20, dist: 2.40, target: [0, 1.12, 0.15] },
@@ -527,13 +535,13 @@
     },
     {
       id: 'db_bicep_curl', cat: 'arms', name: '哑铃二头弯举', badge: '肱二头肌',
-      subtitle: '掌心朝前正握 · 锁肘纯弯举泵感拉满',
-      equip: '哑铃一对', cue: '双肘贴身不前冲', target: '弯举至肩前',
+      subtitle: '掌心朝前 · 屈肘弯举',
+      equip: '哑铃一对', cue: '手肘靠近身体', target: '弯举至肩前',
       feel: '大臂正前方（二头肌）像鼓起小球一样收紧，小臂慢放到底时有清晰拉长感。',
       mistake: '借腰后仰甩哑铃、手肘大幅往前顶起（变成前肩借力）。',
       steps: [
         '站直核心收紧，双手握哑铃垂于体侧，<strong>掌心朝前（旋后握法）</strong>。',
-        '把双肘固定在身体两侧微偏前，全程不要大幅前后甩动。',
+        '双肘自然靠近身体两侧，尽量避免大幅前后摆动。',
         '呼气收缩二头肌将哑铃沿圆弧弯举至肩前，顶峰挤压停顿半秒。',
         '吸气用 2~3 秒控制慢放回大腿前侧，不要自由落体甩下去。'
       ],
@@ -552,7 +560,7 @@
       mistake: '手腕左右晃动翻掌、借腰甩动、或双肘往外打开。注意哑铃全程像锤子一样前后纵置！',
       steps: [
         '站姿挺胸收腹，双手握哑铃<strong>掌心相对（大拇指朝前/朝上）</strong>，哑铃呈前后纵向。',
-        '双肘锁在身体两侧不动，保持手腕中立不勾腕。',
+        '双肘自然靠近身体两侧，尽量保持上臂稳定，手腕保持自然。',
         '呼气保持对握姿态垂直弯举至肩前，顶峰停半秒挤压大臂外侧与前臂。',
         '吸气慢放回原位，全程控制不借惯性。'
       ],
@@ -567,14 +575,14 @@
     // ======================== 腿 (5) ========================
     {
       id: 'squat', cat: 'legs', name: '深蹲', badge: '股四头肌 + 臀大肌',
-      subtitle: '下肢之王 · 膝盖对准脚尖，核心稳如柱',
+      subtitle: '屈髋屈膝下蹲 · 膝盖朝向脚尖',
       equip: '杠铃 / 自重', cue: '屈髋屈膝同步下蹲', target: '大腿平行于地面',
-      feel: '下蹲时臀部与大腿前侧一起吃力，起身时脚掌全脚踩实像把地面蹬穿。',
-      mistake: '最危险的两个错误：<strong>膝盖向内扣</strong> + <strong>下背弓起弯腰 / 脚后跟离地</strong>！切到错误对比看清楚。',
+      feel: '下蹲和起身时留意大腿前侧与臀部发力，脚掌保持踩稳。',
+      mistake: '留意<strong>膝盖向内扣、下背明显弯曲或脚后跟离地</strong>，可切换对比观察。',
       steps: [
         '双脚略宽于肩站稳，脚尖微向外展约 15°，杠铃稳架上背斜方肌处，吸气收紧核心。',
         '屈髋（屁股微向后坐）与屈膝同步进行，<strong>膝盖始终顺着脚尖方向</strong>打开。',
-        '下蹲至<strong>大腿与地面平行</strong>（绿色深度参考线），背部保持笔直中立、脚跟紧贴地面。',
+        '在能保持稳定的范围内下蹲，可参考<strong>大腿与地面平行</strong>的绿色线。保持背部自然、脚跟踩稳。',
         '呼气全脚掌发力蹬地直立，顶峰夹臀不刻意顶腰。'
       ],
       cams: {
@@ -586,13 +594,13 @@
     },
     {
       id: 'leg_extension', cat: 'legs', name: '腿屈伸', badge: '股四头肌孤立',
-      subtitle: '坐姿固定器械 · 极致雕刻大腿前侧线条',
+      subtitle: '坐姿伸膝 · 练习大腿前侧',
       equip: '坐姿腿屈伸机', cue: '膝轴对齐器械转轴', target: '踢直停顿 0.5 秒',
-      feel: '大腿正前侧（股四头肌）在踢直瞬间像一块铁板一样绷紧酸胀。',
-      mistake: '重量太大导致屁股抬离坐垫、上半身猛往后甩借力踢腿。双手抓紧两侧把手锁死臀部！',
+      feel: '伸膝时留意大腿前侧（股四头肌）发力。',
+      mistake: '重量过大时可能抬起臀部或后仰借力。握住两侧把手，减轻重量并保持坐稳。',
       steps: [
         '调整靠背使<strong>膝关节正好对齐器械旋转轴心</strong>，海绵滚筒压在脚踝正上方。',
-        '双手牢牢握紧座椅两侧把手，臀部和腰背死死贴住椅面。',
+        '双手握住座椅两侧把手，臀部和背部保持贴靠。',
         '呼气平稳发力伸直双膝至接近水平（不猛甩），顶峰停顿半秒用力收紧大腿前侧。',
         '吸气用 2~3 秒控制慢放回约 90°。'
       ],
@@ -605,13 +613,13 @@
     },
     {
       id: 'leg_curl', cat: 'legs', name: '腿弯举', badge: '腘绳肌（大腿后侧）',
-      subtitle: '俯卧弯举器械 · 锁死骨盆精准练大腿后侧',
-      equip: '俯卧腿弯举机', cue: '髋部死压垫面不翘', target: '脚跟勾向臀部',
-      feel: '大腿正后侧（腘绳肌）在勾起顶峰强烈收缩发酸，下腰完全没有压迫感。',
-      mistake: '一勾腿就<strong>撅屁股借力</strong>（骨盆离开垫面），力全跑去下腰！一定要把髋部向下压实垫子。',
+      subtitle: '俯卧弯腿 · 练习大腿后侧',
+      equip: '俯卧腿弯举机', cue: '髋部贴稳垫面', target: '脚跟勾向臀部',
+      feel: '勾腿时留意大腿后侧（腘绳肌）发力，保持腰背自然。',
+      mistake: '留意勾腿时<strong>髋部离开垫面</strong>。减轻重量，让髋部自然贴稳垫面。',
       steps: [
         '俯卧于垫面，膝盖略超出垫沿对齐器械转轴，滚筒压在跟腱上方，双手握紧前方把手。',
-        '全程有意识将<strong>髋部/骨盆向下压紧垫面</strong>（绿色下压指示箭头）。',
+        '让<strong>髋部自然贴稳垫面</strong>（绿色箭头为参考），避免抬髋借力。',
         '呼气发力将脚跟沿弧线勾向臀部，顶峰停顿半秒挤压大腿后侧。',
         '吸气控制慢放回接近伸直，底端保留微屈不猛砸配重。'
       ],
@@ -624,10 +632,10 @@
     },
     {
       id: 'glute_bridge', cat: 'legs', name: '臀桥', badge: '臀大肌核心激活',
-      subtitle: '仰卧顶髋成斜桥 · 零腰压高效塑臀',
+      subtitle: '仰卧抬髋 · 练习臀部发力',
       equip: '瑜伽垫（可加杠铃/哑铃）', cue: '脚跟蹬地·收肋夹臀', target: '肩-髋-膝成一直线',
-      feel: '顶到最高点时臀部两瓣狠狠向中间夹紧，下腰轻松无酸痛。',
-      mistake: '顶得太高导致<strong>肋骨外翻、下腰反弓（顶腰）</strong>！顶到「肩-髋-膝」成一直线即刻停住夹臀。',
+      feel: '抬髋时留意臀部发力，腰部保持自然。',
+      mistake: '留意抬得过高时<strong>肋骨外翻、腰部反弓</strong>。肩、髋、膝接近一条线时停住。',
       steps: [
         '仰卧垫上，屈膝约 90°，双脚与肩同宽踩稳，双臂自然平放体侧稳定身体。',
         '呼气<strong>脚跟发力蹬地</strong>，夹紧臀部向上顶髋，同时微收肋骨避免腰部反弓。',
@@ -643,14 +651,14 @@
     },
     {
       id: 'standing_calf_raise', cat: 'legs', name: '站姿提踵', badge: '小腿腓肠肌',
-      subtitle: '垫高前脚掌 · 完整全程拉伸与顶峰踮脚',
-      equip: '提踵垫块 + 扶手', cue: '伸直膝·全幅度慢起慢落', target: '脚跟沉底 → 踮至最高',
-      feel: '脚跟下沉到底时小腿肚强烈拉伸，踮到最高点停半秒时小腿后侧酸胀充血。',
-      mistake: '膝盖一弯一伸像弹簧一样快速半程弹跳（靠跟腱弹性借力，小腿根本没练到）。',
+      subtitle: '垫高前脚掌 · 控制脚跟升降',
+      equip: '提踵垫块 + 扶手', cue: '膝部自然伸展 · 缓慢升降', target: '脚跟缓慢下降再抬起',
+      feel: '脚跟下降时留意小腿拉伸，抬起时感受小腿发力。',
+      mistake: '留意膝盖反复屈伸或快速弹跳。扶稳后控制脚跟升降。',
       steps: [
         '前脚掌稳踩垫块前缘，<strong>脚跟完全悬空</strong>，双手轻扶前方栏杆保持平衡。',
-        '双膝保持伸直（微松不锁死），下放至<strong>脚跟低于垫面</strong>充分拉伸小腿。',
-        '呼气大脚趾球发力垂直向上踮到最高点，顶峰停顿 <strong>0.5~1 秒</strong>狠挤小腿。',
+        '双膝自然伸展，保持微松，在舒适范围内下放至<strong>脚跟低于垫面</strong>。',
+        '呼气用前脚掌发力抬起脚跟，停顿 <strong>0.5~1 秒</strong>。',
         '吸气慢放 2~3 秒沉回最低点，杜绝靠惯性弹跳。'
       ],
       cams: {
@@ -663,6 +671,12 @@
   ];
 
   const EX_MAP = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
+  ['lateral_raise','face_pull','low_cable_fly','triceps_pushdown','db_bicep_curl','hammer_curl','standing_calf_raise'].forEach(id => {
+    Object.assign(EX_MAP[id].cams.iso, { dist: 3.05, target: [0, 0.88, 0.08] });
+  });
+  ['pec_deck_fly','smith_shoulder_press'].forEach(id => {
+    Object.assign(EX_MAP[id].cams.iso, { dist: 2.8, target: [0, 0.80, 0.06] });
+  });
 
   // =========================================================================
   // 2. LINEAR ALGEBRA & 2-BONE ANALYTIC IK
@@ -961,8 +975,19 @@
     pushBox([-0.68, 0.03, zRail-0.12], 0.08, 0.06, 1.15, PAL.steel, 0,0,0, 0.5);
   }
 
+  function drawTeachingFoot(ankle) {
+    if (state.exId !== 'standing_calf_raise') { pushSphere(ankle, 0.052, 0.042, 0.095, PAL.shoe); return; }
+    // Forefoot stays on the platform while the heel rotates around it.
+    const ball = [ankle[0], 0.13, 0.115];
+    const heel = [ankle[0], ankle[1], -0.035];
+    pushLimb(heel, ball, 0.037, PAL.shoe);
+    pushSphere(ball, 0.049, 0.03, 0.045, PAL.shoe);
+  }
+
   // Generic articulated humanoid renderer from joint pose + optional limb colors/glows
+  let teachingPose = null;
   function drawHumanoid(pose, opts = {}) {
+    teachingPose = pose;
     const {
       pelvis, chest, head, gazeDir = [0, 0, 1],
       shL, elL, hdL, shR, elR, hdR,
@@ -986,6 +1011,13 @@
     const gy = norm(cross(g, gx));
     pushMesh(GEO.box, mat4Basis(add(head, scale(g, 0.085)), gx, gy, g, 0.11, 0.036, 0.042), PAL.visor, [0,0,0], 0.55);
 
+    // The clavicle/scapula bridge follows the shoulder as it protracts,
+    // keeping the upper arm attached to the rib cage through every pose.
+    for (const shoulder of [shL, shR]) {
+      const root = add(lerp3(ribC, chest, 0.62), scale(sideX, dot(sub(shoulder, chest), sideX) * 0.42));
+      pushLimb(root, shoulder, 0.057, PAL.body);
+      pushMesh(GEO.sphere, mat4Basis(shoulder, sideX, spineY, fwdZ, 0.061, 0.064, 0.062), PAL.body, [0,0,0], 0.20);
+    }
     const aCol = opts.armCol || PAL.body;
     const aEm = opts.armEm || [0,0,0];
     pushLimb(shL, elL, 0.046, opts.armColL || aCol, opts.armEmL || aEm);
@@ -997,10 +1029,10 @@
 
     pushLimb(hipL, knL, 0.072, PAL.shorts);
     pushLimb(knL, ftL, 0.050, PAL.body);
-    pushSphere(ftL, 0.052, 0.042, 0.095, PAL.shoe);
+    drawTeachingFoot(ftL);
     pushLimb(hipR, knR, 0.072, PAL.shorts);
     pushLimb(knR, ftR, 0.050, PAL.body);
-    pushSphere(ftR, 0.052, 0.042, 0.095, PAL.shoe);
+    drawTeachingFoot(ftR);
     return { sideX, spineY, fwdZ, waistC, ribC };
   }
 
@@ -1014,13 +1046,17 @@
     const wEm = scale(PAL.wrongGlow, 0.35 + 0.58 * p);
     const activeGlow = (col, mult = 1.0) => scale(col, (0.20 + 0.78 * p) * mult);
 
+    // A fixed shoulder-to-hand radius gives a 155 degree elbow with .31/.29 m limbs.
+    const flyReach = Math.sqrt(0.31**2 + 0.29**2 - 2*0.31*0.29*Math.cos(155*Math.PI/180));
+    const flyPoint = (shoulder, direction) => add(shoulder, scale(norm(direction), flyReach));
+
     switch (exId) {
       // -------------------- 1. 跪姿俯卧撑 --------------------
       case 'kneeling_pushup': {
         pushShadow(0, 0.05, 0.45, 0.75);
         pushBox([0, 0.01, 0.0], 0.76, 0.02, 1.65, PAL.mat, 0,0,0, 0.12);
         const kz = -0.35, ky = 0.06;
-        const ang = lerp(0.18, 0.58, p);
+        const ang = lerp(0.18, wrong ? 0.58 : 0.62, p);
         const ca = Math.cos(ang), sa = Math.sin(ang);
         const sag = wrong ? -0.13 : 0;
         const pelvis = [0, ky + 0.42*sa + 0.04 + sag, kz + 0.42*ca];
@@ -1060,13 +1096,13 @@
             pushArrow(ikR.joint, add(ikR.joint, [-0.18, 0, 0]), PAL.guideRed, 0.010);
           }
         }
-        return { primary: wrong ? '手肘 90° + 塌腰!' : '手肘夹角: 45° · 直线', target: '落点: 胸口近地', muscle: wrong ? '代偿: 腰椎/前肩' : '目标: 胸大肌' };
+        return { primary: wrong ? '大臂横开 + 塌腰!' : '大臂斜后收 · 膝髋肩成线', target: '落点: 胸口近地', muscle: wrong ? '代偿: 腰椎/前肩' : '目标: 胸大肌' };
       }
 
       // -------------------- 2. 史密斯卧推 --------------------
       case 'smith_bench': {
         pushShadow(0, 0.05, 0.65, 0.72);
-        pushSmithFrame(0.18);
+        pushSmithFrame(wrong ? 0.18 : 0.065);
         pushBox([0, 0.42, 0.05], 0.30, 0.07, 1.22, PAL.pad, 0,0,0, 0.18);
         pushBox([0, 0.19, 0.50], 0.07, 0.38, 0.07, PAL.steel);
         pushBox([0, 0.19,-0.40], 0.07, 0.38, 0.07, PAL.steel);
@@ -1074,12 +1110,13 @@
         const chest  = [0, 0.56,  0.22];
         const head   = [0, 0.56,  0.45];
         const shL = add(chest,[ 0.20, 0.02, 0]), shR = add(chest,[-0.20, 0.02, 0]);
-        const barZ = wrong ? 0.32 : 0.18;
-        const barY = lerp(0.69, 1.08, p);
-        const poleL = wrong ? [ 0.96, -0.18, 0.10] : [ 0.72, -0.45, -0.52];
-        const poleR = wrong ? [-0.96, -0.18, 0.10] : [-0.72, -0.45, -0.52];
-        const ikL = solveIK(shL, [ 0.36, barY, barZ], 0.31, 0.29, poleL);
-        const ikR = solveIK(shR, [-0.36, barY, barZ], 0.31, 0.29, poleR);
+        const barZ = wrong ? 0.32 : 0.065;
+        const barY = wrong ? lerp(0.69, 1.08, p) : lerp(0.79, 1.09, p);
+        const grip = wrong ? 0.36 : 0.445;
+        const poleL = wrong ? [ 0.96, -0.18, 0.10] : [ 0.245, -0.08, -0.155];
+        const poleR = wrong ? [-0.96, -0.18, 0.10] : [-0.245, -0.08, -0.155];
+        const ikL = solveIK(shL, [ grip, barY, barZ], 0.31, 0.29, poleL);
+        const ikR = solveIK(shR, [-grip, barY, barZ], 0.31, 0.29, poleR);
         drawHumanoid({
           pelvis, chest, head, gazeDir: [0, 1, 0],
           shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
@@ -1099,7 +1136,7 @@
           }
         }
         if (G) {
-          pushArrow([0, 0.68, barZ], [0, 1.12, barZ], wrong ? PAL.guideRed : PAL.guideCyan, 0.010);
+          pushArrow([0, wrong ? 0.68 : 0.79, barZ], [0, wrong ? 1.12 : 1.09, barZ], wrong ? PAL.guideRed : PAL.guideCyan, 0.010);
         }
         return { primary: wrong ? '落点过高 + 过度起桥!' : '轨道: 垂直中下胸', target: wrong ? '落点: 锁骨/颈部' : '落点: 乳头连线', muscle: wrong ? '代偿: 前肩/腰椎' : '目标: 胸大肌中部' };
       }
@@ -1113,9 +1150,9 @@
         pushBox([0, 0.24,  0.42], 0.08, 0.48, 0.08, PAL.steel);
         const pelvis = [0, 0.52, -0.22], chest = [0, 0.78, 0.18], head = [0, 0.93, 0.36];
         const shL = add(chest,[ 0.20, 0.02, 0]), shR = add(chest,[-0.20, 0.02, 0]);
-        const hx = wrong ? lerp(0.38, 0.09, p) : lerp(0.34, 0.17, p);
-        const hy = lerp(0.86, 1.28, p);
-        const hz = wrong ? lerp(0.24, 0.28, p) : lerp(0.10, 0.06, p);
+        const hx = wrong ? lerp(0.38, 0.09, p) : lerp(0.46, 0.20, p);
+        const hy = wrong ? lerp(0.86, 1.28, p) : lerp(1.01, 1.37, p);
+        const hz = wrong ? lerp(0.24, 0.28, p) : 0.04;
         const poleL = wrong ? [ 0.96, -0.15, 0.15] : [ 0.70, -0.52, -0.46];
         const poleR = wrong ? [-0.96, -0.15, 0.15] : [-0.70, -0.52, -0.46];
         const ikL = solveIK(shL, [ hx, hy, hz], 0.31, 0.29, poleL);
@@ -1139,10 +1176,10 @@
           }
         }
         if (G) {
-          pushArrow([ 0.34, 0.86, 0.10], [ 0.17, 1.28, 0.06], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
-          pushArrow([-0.34, 0.86, 0.10], [-0.17, 1.28, 0.06], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
+          pushArrow(wrong ? [0.38, 0.86, 0.24] : [0.46, 1.01, 0.04], wrong ? [0.09, 1.28, 0.28] : [0.20, 1.37, 0.04], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
+          pushArrow(wrong ? [-0.38, 0.86, 0.24] : [-0.46, 1.01, 0.04], wrong ? [-0.09, 1.28, 0.28] : [-0.20, 1.37, 0.04], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
         }
-        return { primary: wrong ? '手肘 90° 外张!' : '椅背倾角: 30° 上斜', target: '落点: 上胸两侧', muscle: wrong ? '代偿: 三角肌前束' : '目标: 上胸锁骨束' };
+        return { primary: wrong ? '大臂过度外张!' : '椅背倾角: 30° 上斜', target: '落点: 上胸两侧', muscle: wrong ? '代偿: 三角肌前束' : '目标: 上胸锁骨束' };
       }
 
       // -------------------- 4. 夹胸（蝴蝶机） --------------------
@@ -1156,8 +1193,12 @@
         const shL = add(chest,[ 0.20, wrong ? 0.05*p : 0.01, wrong ? 0.06*p : 0.02]);
         const shR = add(chest,[-0.20, wrong ? 0.05*p : 0.01, wrong ? 0.06*p : 0.02]);
         const ang = lerp(1.26, 0.18, p), rad = wrong ? 0.44 : 0.56;
-        const hdL = [ Math.sin(ang)*rad + 0.05, 0.98, Math.cos(ang)*rad - 0.04];
-        const hdR = [-Math.sin(ang)*rad - 0.05, 0.98, Math.cos(ang)*rad - 0.04];
+        const flyAt = (shoulder, side, t) => {
+          const a = lerp(1.40, -0.26, t);
+          return flyPoint(shoulder, [side*Math.sin(a), -0.03, Math.cos(a)]);
+        };
+        const hdL = wrong ? [ Math.sin(ang)*rad + 0.05, 0.98, Math.cos(ang)*rad - 0.04] : flyAt(shL, 1, p);
+        const hdR = wrong ? [-Math.sin(ang)*rad - 0.05, 0.98, Math.cos(ang)*rad - 0.04] : flyAt(shR, -1, p);
         const ikL = solveIK(shL, hdL, 0.31, 0.29, [ 0.92, -0.20, -0.25]);
         const ikR = solveIK(shR, hdR, 0.31, 0.29, [-0.92, -0.20, -0.25]);
         drawHumanoid({
@@ -1182,13 +1223,13 @@
           const arcL=[], arcR=[];
           for (let i=0; i<=10; i++) {
             const a = lerp(1.26, 0.18, i/10);
-            arcL.push([ Math.sin(a)*0.56+0.05, 0.98, Math.cos(a)*0.56-0.04]);
-            arcR.push([-Math.sin(a)*0.56-0.05, 0.98, Math.cos(a)*0.56-0.04]);
+            arcL.push(wrong ? [ Math.sin(a)*rad+0.05, 0.98, Math.cos(a)*rad-0.04] : flyAt(shL, 1, i/10));
+            arcR.push(wrong ? [-Math.sin(a)*rad-0.05, 0.98, Math.cos(a)*rad-0.04] : flyAt(shR, -1, i/10));
           }
           pushArc(arcL, wrong ? PAL.guideRed : PAL.guideCyan);
           pushArc(arcR, wrong ? PAL.guideRed : PAL.guideCyan);
         }
-        return { primary: wrong ? '耸肩含胸 + 曲肘推!' : '肘角锁定: ~155° 环抱', target: '落点: 胸前正中合拢', muscle: wrong ? '代偿: 前肩/斜方' : '目标: 胸大肌/中缝' };
+        return { primary: wrong ? '耸肩含胸 + 曲肘推!' : '微屈肘 · 向前环抱', target: '落点: 胸前正中合拢', muscle: wrong ? '代偿: 前肩/斜方' : '目标: 胸大肌/中缝' };
       }
 
       // -------------------- 5. 低位绳索夹胸 --------------------
@@ -1203,8 +1244,9 @@
         const pelvis = [0, 0.94, 0.0], chest = [0, 1.38, leanZ], head = [0, 1.62, leanZ + 0.02];
         const shL = add(chest,[ 0.20, wrong ? 0.04*p : 0.01, 0]), shR = add(chest,[-0.20, wrong ? 0.04*p : 0.01, 0]);
         const hx = lerp(0.56, 0.08, p), hy = lerp(0.84, 1.34, p), hz = wrong ? lerp(0.08, 0.24, p) : lerp(0.06, 0.46, p);
-        const ikL = solveIK(shL, [ hx, hy, hz], 0.31, 0.29, wrong ? [ 0.2, -0.95, 0.1] : [ 0.85, -0.45, -0.25]);
-        const ikR = solveIK(shR, [-hx, hy, hz], 0.31, 0.29, wrong ? [-0.2, -0.95, 0.1] : [-0.85, -0.45, -0.25]);
+        const flyAt = (shoulder, side, t) => flyPoint(shoulder, lerp3([side*0.58, -0.82, 0], [-side*0.26, -0.06, 0.96], t));
+        const ikL = solveIK(shL, wrong ? [ hx, hy, hz] : flyAt(shL, 1, p), 0.31, 0.29, wrong ? [ 0.2, -0.95, 0.1] : [ 0.85, -0.45, -0.25]);
+        const ikR = solveIK(shR, wrong ? [-hx, hy, hz] : flyAt(shR, -1, p), 0.31, 0.29, wrong ? [-0.2, -0.95, 0.1] : [-0.85, -0.45, -0.25]);
         drawHumanoid({
           pelvis, chest, head, gazeDir: [0,0,1],
           shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
@@ -1220,8 +1262,17 @@
           pushSphere([-0.085, 1.32, leanZ + 0.09], 0.082, 0.060, 0.036, cCol, cEm);
         }
         if (G) {
-          pushArrow([ 0.54, 0.86, 0.08], [ 0.10, 1.34, 0.44], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
-          pushArrow([-0.54, 0.86, 0.08], [-0.10, 1.34, 0.44], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
+          if (wrong) {
+            pushArrow([0.56, 0.84, 0.08], [0.08, 1.34, 0.24], PAL.guideRed, 0.009);
+            pushArrow([-0.56, 0.84, 0.08], [-0.08, 1.34, 0.24], PAL.guideRed, 0.009);
+          } else {
+            for (const side of [1, -1]) {
+              const shoulder = side === 1 ? shL : shR;
+              const arc = Array.from({length: 21}, (_, i) => flyAt(shoulder, side, i/20));
+              pushArc(arc, PAL.guideCyan);
+              pushArrow(arc[17], arc[20], PAL.guideCyan, 0.009);
+            }
+          }
         }
         return { primary: wrong ? '弯肘二头代偿 + 后仰!' : '轨迹: 由低斜向上夹', target: '落点: 上胸/下巴前', muscle: wrong ? '代偿: 二头肌/腰' : '目标: 上胸 + 中缝' };
       }
@@ -1316,7 +1367,7 @@
         const shR = add(chest,[-0.20, wrong ? 0.055*p : 0.01, pro]);
         const gw = isClose ? 0.068 : 0.34;
         const hy = isClose ? lerp(0.82, wrong ? 0.94 : 0.76, p) : lerp(0.96, wrong ? 0.78 : 0.94, p);
-        const hz = lerp(0.46, isClose ? 0.085 : 0.125, p);
+        const hz = lerp(wrong ? 0.46 : (isClose ? 0.55 : 0.58), isClose ? 0.085 : 0.125, p);
         const poleL = isClose ? (wrong ? [0.90,0.12,-0.40] : [0.14,-0.82,-0.55]) : (wrong ? [0.22,-0.80,-0.55] : [0.90,-0.34,-0.24]);
         const ikL = solveIK(shL, [ gw, hy, hz], 0.31, 0.29, poleL);
         const ikR = solveIK(shR, [-gw, hy, hz], 0.31, 0.29, [-poleL[0], poleL[1], poleL[2]]);
@@ -1351,8 +1402,7 @@
           const gc = wrong ? PAL.guideRed : (isClose ? PAL.guideCyan : PAL.shoulder);
           pushArrow([0, hy, 0.44], [0, hy, 0.16], gc, 0.009);
         }
-        const deg = Math.round(Math.acos(clamp(dot(norm(sub(ikR.joint, shR)), [0,-1,0]), -1, 1))*180/Math.PI);
-        return { primary: `肘外展角: ${deg}° ${isClose ? '(贴身)' : '(打开)'}`, target: isClose ? '落点: 肚子' : '落点: 上胸', muscle: wrong ? '代偿: 腰/斜方/手臂' : (isClose ? '目标: 中背厚度' : '目标: 上背+后肩') };
+        return { primary: wrong ? (isClose ? '身体后仰 · 肘外张' : '肘下沉 · 耸肩') : (isClose ? '肘贴近体侧向后拉' : '肘向外后方打开'), target: isClose ? '落点: 肚子' : '落点: 胸前', muscle: wrong ? '代偿: 腰/斜方/手臂' : (isClose ? '目标: 中背厚度' : '目标: 上背+后肩') };
       }
 
       // -------------------- 10. 哑铃划船 (复用) --------------------
@@ -1538,8 +1588,12 @@
         const pelvis = [0, 0.54, 0], chest = [0, 0.99, wrong ? 0.06 - 0.08*p : 0.06], head = [0, 1.23, 0.08];
         const shL = add(chest,[ 0.20, wrong ? 0.055*p : 0.02, 0]), shR = add(chest,[-0.20, wrong ? 0.055*p : 0.02, 0]);
         const ang = lerp(0.28, 1.50, p), rad = wrong ? 0.40 : 0.56;
-        const hdL = [ Math.sin(ang)*rad + 0.06, 1.00, Math.cos(ang)*rad + 0.06];
-        const hdR = [-Math.sin(ang)*rad - 0.06, 1.00, Math.cos(ang)*rad + 0.06];
+        const flyAt = (shoulder, side, t) => {
+          const a = lerp(0.10, 1.50, t);
+          return flyPoint(shoulder, [side*Math.sin(a), -0.02, Math.cos(a)]);
+        };
+        const hdL = wrong ? [ Math.sin(ang)*rad + 0.06, 1.00, Math.cos(ang)*rad + 0.06] : flyAt(shL, 1, p);
+        const hdR = wrong ? [-Math.sin(ang)*rad - 0.06, 1.00, Math.cos(ang)*rad + 0.06] : flyAt(shR, -1, p);
         const ikL = solveIK(shL, hdL, 0.31, 0.29, [ 0.65, -0.22, -0.72]);
         const ikR = solveIK(shR, hdR, 0.31, 0.29, [-0.65, -0.22, -0.72]);
         drawHumanoid({
@@ -1562,11 +1616,11 @@
         }
         if (G) {
           const aL=[], aR=[];
-          for(let i=0;i<=10;i++){ const a=lerp(0.28,1.50,i/10); aL.push([Math.sin(a)*0.56+0.06,1.00,Math.cos(a)*0.56+0.06]); aR.push([-aL[i][0],1.00,aL[i][2]]); }
+          for(let i=0;i<=20;i++){ const a=lerp(0.28,1.50,i/20); aL.push(wrong ? [Math.sin(a)*rad+0.06,1.00,Math.cos(a)*rad+0.06] : flyAt(shL, 1, i/20)); aR.push(wrong ? [-aL[i][0],1.00,aL[i][2]] : flyAt(shR, -1, i/20)); }
           pushArc(aL, wrong ? PAL.guideRed : PAL.shoulder);
           pushArc(aR, wrong ? PAL.guideRed : PAL.shoulder);
         }
-        return { primary: wrong ? '耸肩曲肘 + 胸离垫!' : '微屈肘 ~160° 水平扫', target: '终点: 与身体齐平', muscle: wrong ? '代偿: 上斜方肌' : '目标: 三角肌后束' };
+        return { primary: wrong ? '耸肩曲肘 + 胸离垫!' : '微屈肘 · 水平扫开', target: '终点: 与身体齐平', muscle: wrong ? '代偿: 上斜方肌' : '目标: 三角肌后束' };
       }
 
       // -------------------- 15. 三头下压 --------------------
@@ -1608,7 +1662,7 @@
           const pts=[]; for(let i=0;i<=10;i++){ const a=lerp(0.84,-1.36,i/10); pts.push([0, elL[1]+Math.sin(a)*0.29, elL[2]+Math.cos(a)*0.29]); }
           pushArc(pts, wrong ? PAL.guideRed : PAL.guideCyan);
         }
-        return { primary: wrong ? '手肘晃动 + 压胸借力!' : '大臂锁死: 0° 摆动', target: '终点: 手臂完全伸直', muscle: wrong ? '代偿: 前肩/胸' : '目标: 肱三头肌' };
+        return { primary: wrong ? '手肘晃动 + 压胸借力!' : '大臂稳定 · 前臂绕肘转', target: '终点: 接近伸直，不撞肘', muscle: wrong ? '代偿: 前肩/胸' : '目标: 肱三头肌' };
       }
 
       // -------------------- 16 & 17. 哑铃二头弯举 & 锤式弯举 --------------------
@@ -1651,7 +1705,7 @@
           pushArc(pts, wrong ? PAL.guideRed : PAL.guideCyan);
         }
         return {
-          primary: wrong ? '借腰后甩 + 肘前冲!' : (isHammer ? '对握纵向 · 锁肘' : '掌心朝前 · 锁肘'),
+          primary: wrong ? '借腰后甩 + 肘前冲!' : (isHammer ? '掌心相对 · 大臂稳定' : '掌心朝前 · 大臂稳定'),
           target: '顶点: 弯举至肩前',
           muscle: wrong ? '代偿: 腰椎/前肩' : (isHammer ? '目标: 肱肌 + 前臂' : '目标: 肱二头肌')
         };
@@ -1745,7 +1799,7 @@
           const pts=[]; for(let i=0;i<=10;i++){ const a=lerp(-1.52,-0.04,i/10); pts.push([0, 0.60+Math.sin(a)*0.43, 0.24+Math.cos(a)*0.43]); }
           pushArc(pts, wrong ? PAL.guideRed : PAL.guideCyan);
         }
-        return { primary: wrong ? '屁股离垫 + 后仰甩腿!' : '膝盖对齐转轴 · 锁髋', target: '顶点: 踢直停 0.5 秒', muscle: wrong ? '代偿: 腰腹借力' : '目标: 股四头肌' };
+        return { primary: wrong ? '屁股离垫 + 后仰甩腿!' : '膝对齐转轴 · 髋贴垫', target: '顶点: 踢直停 0.5 秒', muscle: wrong ? '代偿: 腰腹借力' : '目标: 股四头肌' };
       }
 
       // -------------------- 20. 腿弯举 --------------------
@@ -1874,13 +1928,15 @@
     exId: 'kneeling_pushup',
     activeCam: 'iso',
     wrongForm: false,
-    playing: true,
-    speed: 1.0,
+    playing: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    speed: 0.5,
     cycleT: 0.0,
     showMuscles: true,
     showGuides: true,
     cam: { yaw: 0.92, pitch: 0.32, dist: 2.35, target: [0, 0.34, 0.05] },
     camGoal: null,
+    region: 'elbow',
+    showLabels: true,
     isLight: false
   };
 
@@ -1941,9 +1997,174 @@
   const phasePct = document.getElementById('phasePct');
   const phaseText = document.getElementById('phaseText');
   const phaseDot = document.getElementById('phaseDot');
-  const metricPrimary = document.getElementById('metricPrimary');
-  const metricTarget = document.getElementById('metricTarget');
-  const metricMuscle = document.getElementById('metricMuscle');
+
+  const REGION_NAMES = { elbow:'肘与大臂', shoulder:'肩', wrist:'手腕与握法', torso:'躯干', hip:'髋', knee:'膝', ankle:'脚踝' };
+  const PHASE_TIMES = [0.14, 0.32, 0.67, 0.89];
+  const overlay = document.getElementById('coachOverlay');
+  let teachingUIKey = '';
+  function teachingNote() { return window.COACH_NOTES[state.exId]; }
+  function stageIndex() { return state.cycleT < .28 ? 0 : state.cycleT < .48 ? 1 : state.cycleT < .86 ? 2 : 3; }
+  function jumpTeachingStage(index, time = PHASE_TIMES[index]) {
+    state.cycleT = time; state.playing = false;
+    btnPlay.textContent = '播放';
+    phaseSlider.value = Math.round(state.cycleT*1000);
+    phasePct.textContent = Math.round(state.cycleT*100)+'%';
+    updateTeaching(evalRepCurve(state.cycleT));
+  }
+  function renderTeachingUI() {
+    const n = teachingNote();
+    document.getElementById('coachPhases').innerHTML = n.phases.map((label,i) => `<button class="coach-step" data-stage="${i}" title="暂停并观察此阶段"><b>0${i+1}</b>${label}</button>`).join('');
+    document.querySelectorAll('[data-stage]').forEach(b => b.addEventListener('click', () => jumpTeachingStage(+b.dataset.stage)));
+    document.getElementById('coachRegions').innerHTML = Object.entries(REGION_NAMES).map(([key,label]) => `<button data-region="${key}" aria-pressed="${state.region === key}">${label}</button>`).join('');
+    document.querySelectorAll('[data-region]').forEach(b => b.addEventListener('click', () => { state.region=b.dataset.region; renderTeachingUI(); }));
+    document.getElementById('coachDetail').textContent = n[state.region] || n.legs;
+    document.getElementById('coachSetup').textContent = '先摆好：'+n.setup;
+    teachingUIKey = '';
+  }
+  document.getElementById('coachStart').addEventListener('click', () => { state.wrongForm=false; renderUI(); jumpTeachingStage(0, 0); });
+  document.getElementById('coachLabels').addEventListener('change', e => { state.showLabels = e.target.checked; });
+
+  function teachingAnchors() {
+    const p = teachingPose;
+    if (!p) return [];
+    const side = state.exId === 'db_row' ? 'R' : 'L';
+    const sh=p['sh'+side], el=p['el'+side], hand=p['hd'+side];
+    const hip=p['hip'+side], knee=p['kn'+side], foot=p['ft'+side];
+    const cues = window.COACH_CUES[state.exId];
+    const label = value => Array.isArray(value) ? value[stageIndex()] : value;
+    const arm = state.wrongForm ? cues.wrongArm : [cues.shoulder, cues.elbow, cues.hand];
+    const body = region => state.wrongForm && cues.wrong?.[region] || cues[region];
+    switch(state.region) {
+      case 'elbow': return [[sh,label(arm[0])],[el,label(arm[1])],[hand,label(arm[2])]];
+      case 'shoulder': return [[sh,label(arm[0])],[p.chest,label(body('torso')[0])]];
+      case 'wrist': return [[hand,label(arm[2])],[el,label(arm[1])]];
+      case 'torso': return [[p.chest,label(body('torso')[0])],[p.pelvis,label(body('torso')[1])]];
+      case 'hip': return [[hip,label(body('hip')[0])],[p.pelvis,label(body('hip')[1])]];
+      case 'knee': return [[state.exId==='db_row'?p.knL:knee,label(body('knee')[0])],[state.exId==='db_row'?p.hipL:hip,label(body('knee')[1])]];
+      case 'ankle': return [[foot,label(body('ankle')[0])],[state.exId==='db_row'?p.knL:knee,label(body('ankle')[1])]];
+    }
+    return [];
+  }
+  function buildTeachingGeometry() {
+    const p=teachingPose;
+    if (!p || !state.showLabels) return;
+    const color=[.20,.77,1], em=scale(color,.4);
+    const side=state.exId==='db_row' && state.region!=='knee'?'R':'L';
+    const sh=p['sh'+side],el=p['el'+side],hand=p['hd'+side];
+    if (state.region==='elbow' || state.region==='wrist') {
+      pushRod(sh,el,.052,color,em,.2,.35);
+      pushRod(el,hand,.043,color,em,.2,.35);
+      // Arc is built in the actual shoulder–elbow–hand plane, not a fixed screen plane.
+      const u=norm(sub(sh,el)),v=norm(sub(hand,el));
+      const angle=Math.acos(clamp(dot(u,v),-1,1));
+      if (angle>.02 && angle<Math.PI-.01) {
+        const tangent=norm(sub(v,scale(u,dot(u,v))));
+        const pts=Array.from({length:19},(_,i)=>add(el,scale(add(scale(u,Math.cos(angle*i/18)),scale(tangent,Math.sin(angle*i/18))),.105)));
+        pushArc(pts,color,.005);
+      }
+    } else if(state.region==='torso') {
+      pushRod(p.pelvis,p.chest,.018,color,em,.2,.9);
+    } else if(state.region==='knee' || state.region==='hip') {
+      pushRod(p['hip'+side],p['kn'+side],.077,color,em,.2,.30);
+      if(state.region==='knee') pushRod(p['kn'+side],p['ft'+side],.055,color,em,.2,.30);
+    }
+    for(const [pos] of teachingAnchors()) pushSphere(pos,.055,.055,.055,color,em,.2,.55);
+    // Visible palm plates distinguish supinated curls from the neutral hammer grip.
+    if(state.exId==='db_bicep_curl' || state.exId==='hammer_curl') {
+      for(const s of ['L','R']) {
+        const fore=norm(sub(p['hd'+s],p['el'+s]));
+        const normal=state.exId==='hammer_curl' ? (s==='L'?[-1,0,0]:[1,0,0]) : norm(scale(cross([1,0,0],fore),-1));
+        const width=norm(cross(fore,normal));
+        const center=add(p['hd'+s],scale(normal,.037));
+        pushMesh(GEO.box,mat4Basis(center,width,fore,normal,.055,.065,.009),[1,.66,.51],[.12,.04,0],.2,1);
+        pushRod(add(center,scale(width,.027)),add(add(center,scale(width,.047)),scale(fore,.02)),.011,PAL.body);
+      }
+    }
+  }
+  function projectTeaching(point,width,height) {
+    const m=viewProj,x=point[0],y=point[1],z=point[2];
+    const w=m[3]*x+m[7]*y+m[11]*z+m[15];
+    if(w<=0) return null;
+    const depth=(m[2]*x+m[6]*y+m[10]*z+m[14])/w;
+    if(depth < -1 || depth > 1) return null;
+    return [(1+(m[0]*x+m[4]*y+m[8]*z+m[12])/w)*width/2,(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/w)*height/2];
+  }
+  function updateTeaching(rep) {
+    const n=teachingNote(), index=stageIndex();
+    const key=state.exId+':'+index+':'+state.wrongForm;
+    if(teachingUIKey!==key) {
+      teachingUIKey=key;
+      document.getElementById('coachLiveTitle').textContent=(state.wrongForm?'错误对比 · ':'')+n.phases[index];
+      document.getElementById('coachLiveMotion').textContent=state.wrongForm ? n.fix : n.motion[index];
+      const squat=state.exId==='squat';
+      document.getElementById('coachBreath').textContent=index===0?(squat?'吸气 · 收紧腹部':'呼气 · 平稳发力'):index===2?(squat?'呼气 · 蹬地站起':'吸气 · 控制回程'):'自然呼吸 · 保持控制';
+      document.querySelectorAll('[data-stage]').forEach(b=>{ if(+b.dataset.stage===index)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current'); });
+    }
+    if(!state.wrongForm) phaseText.textContent=n.phases[index];
+    if(!state.showLabels || !teachingPose) { overlay.innerHTML=''; return; }
+    const width=canvas.clientWidth,height=canvas.clientHeight;
+    overlay.setAttribute('viewBox',`0 0 ${width} ${height}`);
+    const anchors=teachingAnchors().map(([point,label])=>({point:projectTeaching(point,width,height),label})).filter(a=>a.point && a.point[0]>0 && a.point[0]<width && a.point[1]>0 && a.point[1]<height);
+    // Place labels in a free side rail with a separate leader for every actual joint.
+    const average=anchors.reduce((sum,a)=>sum+a.point[0],0)/Math.max(1,anchors.length);
+    const labelWidth=width<420?108:130, railX=average>width/2?10:width-labelWidth-10;
+    const keepClear = anchors.concat(effortPoints.map(point => ({point})));
+    const sorted=anchors.sort((a,b)=>a.point[1]-b.point[1]);
+    const lastY=Math.max(114,height-54-sorted.length*39);
+    const preferred=clamp((sorted[0]?.point[1]||100)-20,114,lastY);
+    let startY=preferred, best=Infinity;
+    // Keep labels clear of the joints even in a narrow portrait viewport.
+    for(let y=114;y<=lastY;y+=6) {
+      const covered=keepClear.filter(({point:[x,py]}) =>
+        x>railX-14 && x<railX+labelWidth+14 && py>y-14 && py<y+sorted.length*39+3).length;
+      const cost=covered*height+Math.abs(y-preferred);
+      if(cost<best) { best=cost; startY=y; }
+    }
+    overlay.innerHTML=sorted.map((a,i)=>{
+      const y=startY+i*39,tx=railX,edge=railX<width/2?railX+labelWidth:railX;
+      return `<g><path d="M ${a.point[0].toFixed(1)} ${a.point[1].toFixed(1)} L ${edge} ${y+14}"/><circle cx="${a.point[0].toFixed(1)}" cy="${a.point[1].toFixed(1)}" r="4"/><rect x="${tx}" y="${y}" width="${labelWidth}" height="28" rx="6"/><text x="${tx+8}" y="${y+18}">${a.label}</text></g>`;
+    }).join('');
+  }
+
+  const effortOverlay = document.getElementById('effortOverlay');
+  const effortStrip = document.getElementById('effortStrip');
+  const effortTarget = document.getElementById('effortTarget');
+  const effortFeel = document.getElementById('effortFeel');
+  const effortToggle = document.getElementById('btnEffortForm');
+  let effortUIKey = '', effortPoints = [];
+  function setFormMode(wrong) {
+    state.wrongForm = wrong;
+    renderUI();
+  }
+  effortToggle.addEventListener('click', () => setFormMode(!state.wrongForm));
+  function updateEffortUI() {
+    const cue = window.EFFORT?.[state.exId];
+    const key = state.exId + ':' + state.wrongForm + ':' + state.showMuscles;
+    if (effortUIKey !== key) {
+      effortUIKey = key;
+      effortStrip.classList.toggle('is-wrong', state.wrongForm);
+      effortStrip.classList.toggle('markers-off', !state.showMuscles);
+      effortTarget.textContent = cue ? (state.wrongForm ? '错误示范：' + cue.wrong : '主要发力：' + cue.target) : '';
+      effortFeel.textContent = cue ? (state.wrongForm ? '纠正：' + cue.fix : cue.feel) : '';
+      effortToggle.textContent = state.wrongForm ? '看标准动作' : '看错误示范';
+      effortToggle.setAttribute('aria-pressed', String(state.wrongForm));
+      document.getElementById('coachLiveMotion').hidden = state.wrongForm;
+    }
+    if (!cue || !state.showMuscles || !teachingPose) {
+      effortPoints = [];
+      effortOverlay.innerHTML = '';
+      return;
+    }
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    effortOverlay.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    effortPoints = (state.wrongForm ? cue.errors : cue.anchors)
+      .map(anchor => anchor(teachingPose))
+      .filter(point => point && point.every(Number.isFinite))
+      .map(point => projectTeaching(point, width, height))
+      .filter(point => point && point[0] >= 0 && point[0] <= width && point[1] >= 0 && point[1] <= height);
+    effortOverlay.classList.toggle('is-wrong', state.wrongForm);
+    effortOverlay.innerHTML = effortPoints.map(([x, y]) => `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle class="effort-ring-shadow" r="10"/><circle class="effort-ring" r="10"/><circle class="effort-center" r="2.5"/></g>`).join('');
+  }
 
   function frame(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
@@ -1971,18 +2192,17 @@
 
     const rep = evalRepCurve(state.cycleT);
     drawList = [];
-    const hud = buildScene(state.exId, rep, state.wrongForm);
+    teachingPose = null;
+    buildScene(state.exId, rep, state.wrongForm);
+    buildTeachingGeometry();
 
     if (state.wrongForm) {
-      phaseText.textContent = '常见错误示范 · 注意观察黄色代偿部位';
+      phaseText.textContent = '错误示范';
       phaseDot.style.background = 'var(--error)';
     } else {
       phaseText.textContent = rep.phase;
       phaseDot.style.background = rep.phaseType === 'peak' ? '#ef4444' : (rep.phaseType === 'stretch' ? '#06b6d4' : 'var(--primary)');
     }
-    metricPrimary.textContent = hud.primary;
-    metricTarget.textContent = hud.target;
-    metricMuscle.textContent = hud.muscle;
 
     resizeCanvas();
     const bg = state.isLight ? [0.93, 0.945, 0.965, 1] : [0.095, 0.105, 0.135, 1];
@@ -1994,12 +2214,16 @@
 
     const cp = Math.cos(state.cam.pitch), sp = Math.sin(state.cam.pitch);
     const cy = Math.cos(state.cam.yaw),   sy = Math.sin(state.cam.yaw);
+    const fittedDistance = state.cam.dist * Math.max(1, 0.95 / (canvas.width / Math.max(1, canvas.height)));
     camPos = [
-      state.cam.target[0] + state.cam.dist * cp * sy,
-      state.cam.target[1] + state.cam.dist * sp,
-      state.cam.target[2] + state.cam.dist * cp * cy
+      state.cam.target[0] + fittedDistance * cp * sy,
+      state.cam.target[1] + fittedDistance * sp,
+      state.cam.target[2] + fittedDistance * cp * cy
     ];
     viewProj = mat4Mul(mat4Perspective(42*Math.PI/180, canvas.width/Math.max(1,canvas.height), 0.08, 30), mat4LookAt(camPos, state.cam.target, [0,1,0]));
+
+    updateEffortUI();
+    updateTeaching(rep);
 
     // Grid
     gl.useProgram(lineProg);
@@ -2019,15 +2243,6 @@
     gl.depthMask(false);
     for (let i=0; i<drawList.length; i++) if (drawList[i].alpha < 0.99) renderMesh(drawList[i]);
     gl.depthMask(true);
-
-    
-  const _themeBtn = document.getElementById('btnThemeToggle');
-  if (_themeBtn) {
-    _themeBtn.addEventListener('click', () => {
-      document.documentElement.classList.toggle('light');
-      window.dispatchEvent(new Event('themechange'));
-    });
-  }
 
   requestAnimationFrame(frame);
   }
@@ -2091,11 +2306,11 @@
     const exEl = document.getElementById('exTabs');
     exEl.innerHTML = list.map((e, idx) => {
       const act = e.id === state.exId;
-      const tag = e.reused ? ' <span class="opacity-65 text-xs">· 已建</span>' : '';
+
       return `<button data-ex="${e.id}" class="ex-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
         act ? 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--primary)] font-semibold'
             : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]'
-      }">${idx+1}. ${e.name}${tag}</button>`;
+      }">${idx+1}. ${e.name}</button>`;
     }).join('');
     exEl.querySelectorAll('.ex-btn').forEach(btn => btn.addEventListener('click', () => selectExercise(btn.dataset.ex)));
 
@@ -2108,16 +2323,16 @@
     document.getElementById('specCue').textContent = ex.cue;
     document.getElementById('specTarget').textContent = ex.target;
     document.getElementById('infoFeel').textContent = ex.feel;
-    document.getElementById('infoMistake').innerHTML = ex.mistake;
     document.getElementById('infoSteps').innerHTML = ex.steps.map((s, i) =>
       `<li class="flex gap-2"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--secondary)] text-[var(--foreground)] font-semibold text-xs shrink-0 mt-0.5">${i+1}</span><span>${s}</span></li>`
     ).join('');
+
+    renderTeachingUI();
 
     // 4) Correct vs Wrong, Camera & Speed Buttons
     const btnC = document.getElementById('btnFormCorrect'), btnW = document.getElementById('btnFormWrong');
     btnC.className = 'px-2.5 py-1.5 rounded-md font-medium transition-colors ' + (!state.wrongForm ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
     btnW.className = 'px-2.5 py-1.5 rounded-md font-medium transition-colors ' + (state.wrongForm ? 'bg-[var(--error)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
-    document.getElementById('wrongBanner').classList.toggle('hidden', !state.wrongForm);
 
     document.querySelectorAll('.cam-btn').forEach(btn => {
       const act = btn.dataset.cam === state.activeCam;
@@ -2138,6 +2353,10 @@
     state.cat = ex.cat;
     state.exId = id;
     state.activeCam = 'iso';
+    state.cycleT = 0;
+    state.region = ex.cat === 'legs' ? (id==='glute_bridge'?'hip':id==='standing_calf_raise'?'ankle':'knee') : 'elbow';
+    phaseSlider.value = 0;
+    phasePct.textContent = '0%';
     const c = ex.cams.iso;
     state.camGoal = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: [...c.target] };
     renderUI();
@@ -2147,8 +2366,8 @@
     const c = EX_MAP[state.exId].cams[btn.dataset.cam];
     if (c) { state.activeCam = btn.dataset.cam; state.camGoal = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: [...c.target] }; renderUI(); }
   }));
-  document.getElementById('btnFormCorrect').addEventListener('click', () => { state.wrongForm = false; renderUI(); });
-  document.getElementById('btnFormWrong').addEventListener('click', () => { state.wrongForm = true; renderUI(); });
+  document.getElementById('btnFormCorrect').addEventListener('click', () => setFormMode(false));
+  document.getElementById('btnFormWrong').addEventListener('click', () => setFormMode(true));
   document.getElementById('chkMuscles').addEventListener('change', (e) => { state.showMuscles = e.target.checked; });
   document.getElementById('chkGuides').addEventListener('change', (e) => { state.showGuides = e.target.checked; });
   document.getElementById('btnZoomIn').addEventListener('click', () => { state.camGoal = null; state.cam.dist = clamp(state.cam.dist * 0.85, 1.35, 5.5); });
@@ -2160,6 +2379,7 @@
     renderUI();
   });
   const btnPlay = document.getElementById('btnPlayPause');
+  btnPlay.textContent = state.playing ? '暂停' : '播放';
   btnPlay.addEventListener('click', () => { state.playing = !state.playing; btnPlay.textContent = state.playing ? '暂停' : '播放'; });
   document.querySelectorAll('.speed-btn').forEach(btn => btn.addEventListener('click', () => { state.speed = parseFloat(btn.dataset.speed); renderUI(); }));
   phaseSlider.addEventListener('pointerdown', () => { isScrubbing = true; });
@@ -2168,6 +2388,10 @@
   phaseSlider.addEventListener('pointerup', endScrub);
   phaseSlider.addEventListener('change', endScrub);
 
+  document.getElementById('btnThemeToggle').addEventListener('click', () => {
+    document.documentElement.classList.toggle('light');
+    window.dispatchEvent(new Event('themechange'));
+  });
   renderUI();
   requestAnimationFrame(frame);
 })();
