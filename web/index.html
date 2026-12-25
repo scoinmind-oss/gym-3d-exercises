@@ -128,13 +128,21 @@
           <svg id="effortOverlay" class="effort-overlay" aria-hidden="true"></svg>
           <svg id="coachOverlay" class="coach-overlay" aria-hidden="true"></svg>
 
-          <!-- Top-Left Phase & Wrong Banner -->
-          <div class="pointer-events-none absolute top-2.5 left-2.5 flex flex-col gap-1.5 max-w-[76%]">
-            <div id="phaseBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] shadow-sm">
-              <span id="phaseDot" class="w-2 h-2 rounded-full bg-[var(--primary)] shrink-0"></span>
-              <span id="phaseText" class="truncate">发力收缩</span>
+          <!-- Top-Left Phase, Breath & Tempo HUD -->
+          <div class="phase-hud-wrap pointer-events-none absolute top-2.5 left-2.5 flex flex-col gap-1.5 max-w-[82%] z-[3]">
+            <div id="phaseBadge" class="phase-hud">
+              <div class="phase-hud-row">
+                <span id="phaseDot" class="phase-dot"></span>
+                <span id="phaseText" class="phase-title">发力收缩</span>
+                <span id="phaseBreath" class="phase-breath">呼气发力</span>
+              </div>
+              <div id="tempoBar" class="tempo-bar" aria-hidden="true">
+                <span data-seg="pull"></span>
+                <span data-seg="peak"></span>
+                <span data-seg="lower"></span>
+                <span data-seg="stretch"></span>
+              </div>
             </div>
-
           </div>
 
           <!-- Top-Right Zoom / Reset -->
@@ -1088,8 +1096,13 @@
     const neckTop = lerp3(chest, head, 0.55);
 
     pushSphere(pelvis, 0.15, 0.105, 0.12, PAL.shorts, [0,0,0], 0.15);
+    // Athletic waistband separates torso from hips so core/pelvis motion is immediately legible.
+    pushMesh(GEO.sphere, mat4Basis(lerp3(pelvis, chest, 0.15), sideX, spineY, fwdZ, 0.144, 0.032, 0.114), PAL.shoe, [0,0,0], 0.20);
     pushMesh(GEO.sphere, mat4Basis(waistC, sideX, spineY, fwdZ, 0.135, 0.145, 0.105), PAL.body, opts.waistEm || [0,0,0], 0.18);
     pushMesh(GEO.sphere, mat4Basis(ribC,   sideX, spineY, fwdZ, 0.172, 0.182, 0.122), PAL.body, [0,0,0], 0.20);
+    // Front athletic vest accent + subtle back spine strip make chest/back orientation obvious from any angle.
+    pushMesh(GEO.sphere, mat4Basis(add(ribC, scale(fwdZ, 0.028)), sideX, spineY, fwdZ, 0.140, 0.142, 0.104), [0.84, 0.87, 0.92], [0,0,0], 0.18);
+    pushRod(add(lerp3(pelvis, chest, 0.22), scale(fwdZ, -0.095)), add(lerp3(pelvis, chest, 0.86), scale(fwdZ, -0.105)), 0.014, PAL.bodyDark, [0,0,0], 0.22);
     pushLimb(chest, neckTop, 0.050, PAL.body);
     pushSphere(head, 0.095, 0.108, 0.105, PAL.body, [0,0,0], 0.22);
     // Visor indicating gaze direction
@@ -1107,18 +1120,23 @@
     }
     const aCol = opts.armCol || PAL.body;
     const aEm = opts.armEm || [0,0,0];
+    const jointCap = [0.50, 0.56, 0.65];
     pushLimb(shL, elL, 0.046, opts.armColL || aCol, opts.armEmL || aEm);
     pushLimb(elL, hdL, 0.038, opts.armColL || aCol, opts.armEmL || aEm);
+    pushSphere(elL, 0.045, 0.045, 0.045, jointCap, [0,0,0], 0.28);
     pushSphere(hdL, 0.040, 0.040, 0.040, PAL.bodyDark);
     pushLimb(shR, elR, 0.046, opts.armColR || aCol, opts.armEmR || aEm);
     pushLimb(elR, hdR, 0.038, opts.armColR || aCol, opts.armEmR || aEm);
+    pushSphere(elR, 0.045, 0.045, 0.045, jointCap, [0,0,0], 0.28);
     pushSphere(hdR, 0.040, 0.040, 0.040, PAL.bodyDark);
 
     pushLimb(hipL, knL, 0.072, PAL.shorts);
     pushLimb(knL, ftL, 0.050, PAL.body);
+    pushSphere(knL, 0.064, 0.064, 0.064, jointCap, [0,0,0], 0.26);
     drawTeachingFoot(ftL);
     pushLimb(hipR, knR, 0.072, PAL.shorts);
     pushLimb(knR, ftR, 0.050, PAL.body);
+    pushSphere(knR, 0.064, 0.064, 0.064, jointCap, [0,0,0], 0.26);
     drawTeachingFoot(ftR);
     return { sideX, spineY, fwdZ, waistC, ribC };
   }
@@ -2055,6 +2073,7 @@
   }
 
   let viewProj = new Float32Array(16), camPos = [0,1.5,2.5];
+  let animTime = 0, currentRep = { p: 0, phaseType: 'pull', bottomStretch: 0 };
   function resizeCanvas() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
@@ -2063,7 +2082,25 @@
     gl.viewport(0, 0, canvas.width, canvas.height);
   }
   function renderMesh(item) {
-    const { geo, modelMat, color, emissive, spec, alpha } = item;
+    let { geo, modelMat, color, emissive, spec, alpha } = item;
+    // Animate living muscle contraction bulge + peak squeeze pulse, and warning flash on compensation areas.
+    if (state.showMuscles && geo === GEO.sphere && alpha >= 0.99 && (emissive[0] + emissive[1] + emissive[2]) > 0.06) {
+      const isWrongGlow = emissive[0] > 0.20 && emissive[1] > 0.14 && emissive[2] < 0.09;
+      let sc = 1.0, emMul = 1.0;
+      if (isWrongGlow) {
+        const wPulse = 0.5 + 0.5 * Math.sin(animTime * 6.5);
+        sc = 1.0 + 0.055 * wPulse;
+        emMul = 0.80 + 0.45 * wPulse;
+      } else {
+        const peakPulse = currentRep.phaseType === 'peak' ? (0.5 + 0.5 * Math.sin(animTime * 9.0)) : 0;
+        sc = 1.0 + 0.085 * currentRep.p + 0.045 * peakPulse;
+        emMul = 1.0 + 0.30 * peakPulse;
+      }
+      const scaled = new Float32Array(modelMat);
+      for (const i of [0,1,2, 4,5,6, 8,9,10]) scaled[i] *= sc;
+      modelMat = scaled;
+      emissive = scale(emissive, emMul);
+    }
     gl.uniformMatrix4fv(meshLoc.uMVP, false, mat4Mul(viewProj, modelMat));
     gl.uniformMatrix4fv(meshLoc.uModel, false, modelMat);
     gl.uniformMatrix3fv(meshLoc.uNormalMat, false, mat3NormalFromMat4(modelMat));
@@ -2084,8 +2121,11 @@
   let lastTime = performance.now(), isScrubbing = false;
   const phaseSlider = document.getElementById('phaseSlider');
   const phasePct = document.getElementById('phasePct');
+  const phaseBadge = document.getElementById('phaseBadge');
   const phaseText = document.getElementById('phaseText');
+  const phaseBreath = document.getElementById('phaseBreath');
   const phaseDot = document.getElementById('phaseDot');
+  const tempoSegs = Array.from(document.querySelectorAll('#tempoBar [data-seg]'));
 
   const REGION_NAMES = { elbow:'肘与大臂', shoulder:'肩', wrist:'手腕与握法', torso:'躯干', hip:'髋', knee:'膝', ankle:'脚踝' };
   const PHASE_TIMES = [0.14, 0.32, 0.67, 0.89];
@@ -2511,6 +2551,122 @@
   }, true);
   document.getElementById('coachStart').addEventListener('click', leaveEndpoints, true);
 
+  function buildBeginner3DCues(exId, rep, wrong) {
+    const pose = teachingPose;
+    const data = window.RANGE?.[exId];
+    if (!state.showGuides || !pose || !data) return;
+
+    // 1) In split-screen modes (2D overlays are hidden), render a crisp 3D spatial trajectory ribbon
+    //    with start/end anchors, live moving bead, directional cone arrow, and standard reference trace.
+    if (comparisonMode !== 'single') {
+      const poses = getRangePoses(wrong);
+      const pts = [];
+      for (let i = 0; i < poses.length; i += 4) if (poses[i][data.key]) pts.push(poses[i][data.key]);
+      if (poses.length && poses[poses.length - 1][data.key]) pts.push(poses[poses.length - 1][data.key]);
+      const col = wrong ? PAL.wrongGlow : PAL.guideCyan;
+      if (pts.length >= 2) {
+        if (wrong && comparisonMode === 'forms') {
+          const refPoses = getRangePoses(false), refPts = [];
+          for (let i = 0; i < refPoses.length; i += 4) if (refPoses[i][data.key]) refPts.push(refPoses[i][data.key]);
+          if (refPoses.length && refPoses[refPoses.length - 1][data.key]) refPts.push(refPoses[refPoses.length - 1][data.key]);
+          for (let i = 1; i < refPts.length; i++) pushRod(refPts[i - 1], refPts[i], 0.0045, PAL.guideCyan, scale(PAL.guideCyan, 0.35), 0.1, 0.36);
+        }
+        pushArc(pts, col, 0.0075);
+        pushSphere(pts[0], 0.017, 0.017, 0.017, col, scale(col, 0.65), 0.1, 0.92);
+        pushSphere(pts[pts.length - 1], 0.017, 0.017, 0.017, col, scale(col, 0.65), 0.1, 0.92);
+        const cur = pose[data.key];
+        if (cur) pushSphere(cur, 0.022, 0.022, 0.022, [1, 1, 1], [0.85, 0.92, 1], 0.1, 0.98);
+        if (comparisonMode === 'forms' && (rep.phaseType === 'pull' || rep.phaseType === 'lower')) {
+          const idx = clamp(Math.round(clamp(rep.p, 0, 1) * (poses.length - 1)), 2, poses.length - 3);
+          const dirSign = rep.phaseType === 'lower' ? -1 : 1;
+          const a = poses[clamp(idx - dirSign * 3, 0, poses.length - 1)][data.key];
+          const b = poses[clamp(idx + dirSign * 4, 0, poses.length - 1)][data.key];
+          if (a && b && len(sub(b, a)) > 0.02) {
+            const dir = norm(sub(b, a));
+            pushArrow(cur, add(cur, scale(dir, 0.11)), col, 0.009);
+          }
+        }
+      }
+    }
+
+    // 2) Intuitive 3D stability anchors & mistake warning cues ("what stays locked vs what went wrong").
+    const warnCol = PAL.guideRed;
+    const anchorCol = PAL.guideGreen;
+    const anchorEm = scale(anchorCol, 0.45);
+    switch (exId) {
+      case 'standing_calf_raise':
+        // Glowing forefoot fulcrum strip along the front edge of the step block.
+        pushRod([-0.23, 0.105, 0.115], [0.23, 0.105, 0.115], 0.0055, PAL.guideCyan, scale(PAL.guideCyan, 0.65), 0.1, 0.92);
+        if (wrong) {
+          pushArrow(pose.knL, add(pose.knL, [0, -0.09, 0.10]), warnCol, 0.009);
+          pushArrow(pose.knR, add(pose.knR, [0, -0.09, 0.10]), warnCol, 0.009);
+        }
+        break;
+      case 'db_bicep_curl':
+      case 'hammer_curl':
+      case 'triceps_pushdown': {
+        const c = wrong ? warnCol : anchorCol, e = scale(c, 0.45);
+        pushSphere(pose.elL, 0.056, 0.056, 0.056, c, e, 0.1, 0.34);
+        pushSphere(pose.elR, 0.056, 0.056, 0.056, c, e, 0.1, 0.34);
+        if (wrong) {
+          pushArrow(pose.elL, add(pose.elL, [0, 0.03, 0.13]), warnCol, 0.009);
+          pushArrow(pose.elR, add(pose.elR, [0, 0.03, 0.13]), warnCol, 0.009);
+        }
+        break;
+      }
+      case 'kneeling_pushup':
+        if (!wrong) {
+          pushRod(add(pose.knL, [-0.11, 0.10, 0]), add(pose.chest, [0, 0.14, 0]), 0.006, anchorCol, anchorEm, 0.1, 0.78);
+        } else {
+          pushArrow(add(pose.pelvis, [0, 0.20, 0]), add(pose.pelvis, [0, 0.04, 0]), warnCol, 0.010);
+          pushArrow(pose.elL, add(pose.elL, [0.15, 0, 0]), warnCol, 0.009);
+          pushArrow(pose.elR, add(pose.elR, [-0.15, 0, 0]), warnCol, 0.009);
+        }
+        break;
+      case 'glute_bridge':
+        if (!wrong) {
+          pushRod(add(pose.chest, [0, 0.09, 0]), add(pose.knL, [-0.15, 0.08, 0]), 0.006, anchorCol, anchorEm, 0.1, 0.78);
+        } else {
+          pushArrow(add(pose.pelvis, [0, -0.02, -0.06]), add(pose.pelvis, [0, 0.16, -0.06]), warnCol, 0.010);
+        }
+        break;
+      case 'squat':
+        if (wrong) {
+          pushArrow(pose.knL, add(pose.knL, [-0.13, 0, 0]), warnCol, 0.010);
+          pushArrow(pose.knR, add(pose.knR, [0.13, 0, 0]), warnCol, 0.010);
+        } else {
+          pushRod([0, 0.05, -0.05], [0, 1.48, -0.05], 0.004, PAL.guideCyan, scale(PAL.guideCyan, 0.4), 0.1, 0.42);
+        }
+        break;
+      case 'leg_curl':
+      case 'leg_extension':
+        if (wrong) pushArrow(add(pose.pelvis, [0, 0.02, 0]), add(pose.pelvis, [0, 0.21, 0]), warnCol, 0.010);
+        break;
+      case 'lateral_raise':
+      case 'wide_lat_pulldown':
+      case 'close_lat_pulldown':
+      case 'pec_deck_fly':
+      case 'reverse_pec_deck':
+      case 'low_cable_fly':
+        if (wrong) {
+          pushArrow(add(pose.shL, [0, 0.03, 0]), add(pose.shL, [0, 0.16, 0]), warnCol, 0.009);
+          pushArrow(add(pose.shR, [0, 0.03, 0]), add(pose.shR, [0, 0.16, 0]), warnCol, 0.009);
+        }
+        break;
+      case 'smith_bench':
+      case 'incline_db_press':
+        if (wrong) {
+          pushArrow(pose.elL, add(pose.elL, [0.13, 0, 0.04]), warnCol, 0.009);
+          pushArrow(pose.elR, add(pose.elR, [-0.13, 0, 0.04]), warnCol, 0.009);
+        }
+        break;
+      case 'db_row':
+        if (!wrong) pushRod([0.02, 1.09, -0.26], [0.02, 1.12, 0.34], 0.006, anchorCol, anchorEm, 0.1, 0.72);
+        else pushArrow(pose.shR, add(pose.shR, [-0.10, 0.13, 0]), warnCol, 0.009);
+        break;
+    }
+  }
+
   function renderComparison(rep) {
     if (comparisonMode === 'single') return false;
     // Both panels use one GL context and the same orbit camera. Only aspect changes.
@@ -2521,7 +2677,7 @@
       ? [[0,height-split,width,split],[0,0,width,height-split]]
       : [[0,0,split,height],[split,0,width-split,height]];
     const savedList=drawList, savedPose=teachingPose, savedMatrix=viewProj, savedCamera=camPos;
-    const savedLabels=state.showLabels;
+    const savedLabels=state.showLabels, savedRep=currentRep;
     const range=window.RANGE[state.exId];
     const labels=comparisonMode==='endpoints'?['起点 · '+range.start,'终点 · '+range.end]:['标准动作','错误示范'];
     comparisonLabels.classList.toggle('is-stacked',stacked);
@@ -2543,15 +2699,18 @@
         viewProj=mat4Mul(mat4Perspective(42*Math.PI/180,aspect,.08,30),mat4LookAt(camPos,state.cam.target,[0,1,0]));
         drawList=[];
         teachingPose=null;
-        const panelRep=comparisonMode==='endpoints'?{...rep,p:index,bottomStretch:0}:rep;
-        buildScene(state.exId,panelRep,comparisonMode==='forms' && index===1);
+        const panelWrong = comparisonMode==='forms' && index===1;
+        const panelRep=comparisonMode==='endpoints'?{...rep,p:index,phaseType:index?'peak':'stretch',bottomStretch:0}:rep;
+        currentRep = panelRep;
+        buildScene(state.exId,panelRep,panelWrong);
+        buildBeginner3DCues(state.exId,panelRep,panelWrong);
         renderSceneGeometry();
       });
     } finally {
       gl.disable(gl.SCISSOR_TEST);
       gl.viewport(0,0,width,height);
       drawList=savedList; teachingPose=savedPose; viewProj=savedMatrix; camPos=savedCamera;
-      state.showLabels=savedLabels;
+      state.showLabels=savedLabels; currentRep=savedRep;
     }
     if (comparisonMode==='forms') {
       const cue=window.EFFORT?.[state.exId];
@@ -2588,6 +2747,7 @@
   function frame(now) {
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
+    animTime = now * 0.001;
 
     if (state.camGoal) {
       const k = 1 - Math.exp(-9 * dt);
@@ -2610,21 +2770,33 @@
     }
 
     const rep = evalRepCurve(state.cycleT);
+    currentRep = rep;
     updatePlayerUI(rep);
     drawList = [];
     teachingPose = null;
     if (comparisonMode==='single') {
       buildScene(state.exId, rep, state.wrongForm);
+      buildBeginner3DCues(state.exId, rep, state.wrongForm);
       buildTeachingGeometry();
     }
 
+    const breathLabels = { pull:'呼气 · 稳稳发力', peak:'停 0.5 秒 · 夹紧', lower:'吸气 · 慢放控速', stretch:'底端停稳 · 不弹震' };
+    phaseBadge.classList.toggle('is-wrong', state.wrongForm);
+    phaseBadge.classList.toggle('is-peak', !state.wrongForm && rep.phaseType === 'peak');
+    phaseBadge.classList.toggle('is-stretch', !state.wrongForm && rep.phaseType === 'stretch');
     if (state.wrongForm) {
       phaseText.textContent = state.showGuides ? '错误示范 · 虚线为标准轨迹' : '错误示范';
+      phaseBreath.textContent = '留意黄色代偿区';
       phaseDot.style.background = 'var(--error)';
+      phaseDot.style.transform = `scale(${(1 + 0.25 * (0.5 + 0.5 * Math.sin(animTime * 6.5))).toFixed(2)})`;
     } else {
       phaseText.textContent = rep.phase;
+      phaseBreath.textContent = breathLabels[rep.phaseType] || '';
       phaseDot.style.background = rep.phaseType === 'peak' ? '#ef4444' : (rep.phaseType === 'stretch' ? '#06b6d4' : 'var(--primary)');
+      const dotScale = rep.phaseType === 'peak' ? 1.25 + 0.15 * Math.sin(animTime * 9) : rep.phaseType === 'pull' ? 0.95 + 0.35 * rep.p : rep.phaseType === 'lower' ? 0.95 + 0.35 * rep.p : 0.92;
+      phaseDot.style.transform = `scale(${dotScale.toFixed(2)})`;
     }
+    tempoSegs.forEach(seg => seg.classList.toggle('is-active', seg.dataset.seg === rep.phaseType));
 
     resizeCanvas();
     const bg = state.isLight ? [0.93, 0.945, 0.965, 1] : [0.095, 0.105, 0.135, 1];

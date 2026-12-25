@@ -90,3 +90,20 @@
 .learning-stage .player-reset {margin-left:0}
 header>div:first-child>div:last-child{display:none}
 #viewportWrap.is-paired #comparisonLabels span{font-size:11px}}
+/* Live breath + 4-phase tempo HUD inside the 3D viewport */
+.phase-hud{display:inline-flex;flex-direction:column;gap:5px;padding:7px 10px 6px;border-radius:9px;background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(6px);border:1px solid var(--border);box-shadow:0 4px 16px #00000024;color:var(--foreground);font-size:12px;line-height:1.25}
+.phase-hud-row{display:flex;align-items:center;gap:7px;min-width:0}
+.phase-dot{width:8px;height:8px;border-radius:50%;background:var(--primary);flex-shrink:0;transition:transform .12s linear,background-color .18s ease}
+.phase-title{font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phase-breath{font-size:11px;font-weight:600;padding:2px 6px;border-radius:99px;background:var(--secondary);color:var(--accent);white-space:nowrap;flex-shrink:0}
+.phase-hud.is-peak .phase-breath{background:#ef444424;color:#f87171}
+.phase-hud.is-wrong .phase-breath{background:#f59e0b24;color:var(--warning)}
+html.light .phase-hud.is-peak .phase-breath{background:#fee2e2;color:#b91c1c}
+html.light .phase-hud.is-wrong .phase-breath{background:#fef3c7;color:#92400e}
+.tempo-bar{display:grid;grid-template-columns:28fr 20fr 38fr 14fr;gap:3px;height:3px;width:100%;min-width:150px}
+.tempo-bar span{border-radius:99px;background:var(--border);opacity:.55;transition:background-color .15s,opacity .15s}
+.tempo-bar span.is-active{background:var(--primary);opacity:1}
+.phase-hud.is-peak .tempo-bar span.is-active{background:#ef4444}
+.phase-hud.is-stretch .tempo-bar span.is-active{background:#06b6d4}
+.phase-hud.is-wrong .tempo-bar span.is-active{background:var(--warning)}
+@media(max-width:640px){.phase-hud{padding:5px 8px;font-size:11px}.phase-breath{font-size:10px;padding:1px 5px}.tempo-bar{min-width:120px}}
