@@ -77,13 +77,22 @@ def make_collection(name):
     return col
 
 
-def make_material(name, base_color, metallic=0.0, roughness=0.45, emission_color=None, emission_strength=0.0):
+def make_material(name, base_color, metallic=0.0, roughness=0.45, emission_color=None, emission_strength=0.0, coat=0.0, alpha=1.0):
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
+    if coat > 0.0:
+        if "Coat Weight" in bsdf.inputs:
+            bsdf.inputs["Coat Weight"].default_value = coat
+        elif "Clearcoat" in bsdf.inputs:
+            bsdf.inputs["Clearcoat"].default_value = coat
+    if alpha < 1.0 and "Alpha" in bsdf.inputs:
+        bsdf.inputs["Alpha"].default_value = alpha
+        if hasattr(mat, "blend_method"):
+            mat.blend_method = "BLEND"
     if emission_color is not None:
         if "Emission Color" in bsdf.inputs:
             bsdf.inputs["Emission Color"].default_value = (*emission_color, 1.0)
@@ -100,18 +109,45 @@ def link_obj(obj, col):
     col.objects.link(obj)
 
 
-def add_box(col, name, center, size, mat, rot_euler=(0.0, 0.0, 0.0)):
+def add_box(col, name, center, size, mat, rot_euler=(0.0, 0.0, 0.0), bevel=True):
     bpy.ops.mesh.primitive_cube_add(size=1.0, location=center, rotation=rot_euler)
     obj = bpy.context.active_object
     obj.name = name
-    obj.scale = size
+    if hasattr(obj.data, "vertices") and obj.data.vertices:
+        sx, sy, sz = size
+        for v in obj.data.vertices:
+            v.co.x *= sx
+            v.co.y *= sy
+            v.co.z *= sz
+        obj.scale = (1.0, 1.0, 1.0)
+    else:
+        obj.scale = size
     obj.data.materials.append(mat)
+    if bevel and hasattr(obj, "modifiers"):
+        width = clamp(min(abs(size[0]), abs(size[1]), abs(size[2])) * 0.08, 0.003, 0.016)
+        mod = obj.modifiers.new(name="Bevel", type="BEVEL")
+        mod.width = width
+        mod.segments = 3
+        mod.use_clamp_overlap = True
+        mod.limit_method = "ANGLE"
+        mod.angle_limit = math.radians(30.0)
+        bpy.ops.object.shade_smooth()
+        angle = math.radians(35.0)
+        if hasattr(bpy.ops.object, "shade_auto_smooth"):
+            try:
+                bpy.ops.object.shade_auto_smooth(angle=angle)
+            except Exception:
+                pass
+        elif hasattr(obj.data, "use_auto_smooth"):
+            obj.data.use_auto_smooth = True
+            if hasattr(obj.data, "auto_smooth_angle"):
+                obj.data.auto_smooth_angle = angle
     link_obj(obj, col)
     return obj
 
 
 def add_sphere(col, name, center, radii, mat):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=1.0, location=center)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=18, radius=1.0, location=center)
     obj = bpy.context.active_object
     obj.name = name
     obj.scale = radii
@@ -122,7 +158,7 @@ def add_sphere(col, name, center, radii, mat):
 
 
 def add_segment_cyl(col, name, a: Vector, b: Vector, radius: float, mat):
-    bpy.ops.mesh.primitive_cylinder_add(vertices=18, radius=1.0, depth=1.0, location=(0, 0, 0))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=1.0, depth=1.0, location=(0, 0, 0))
     obj = bpy.context.active_object
     obj.name = name
     obj.data.materials.append(mat)
@@ -130,6 +166,43 @@ def add_segment_cyl(col, name, a: Vector, b: Vector, radius: float, mat):
     link_obj(obj, col)
     place_segment(obj, a, b, radius)
     return obj
+
+
+def add_taper_limb(col, name, a: Vector, b: Vector, r_start: float, r_end: float, mat):
+    base_r = max(r_start, r_end, 1e-4)
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=24,
+        radius1=r_start / base_r,
+        radius2=r_end / base_r,
+        depth=1.0,
+        location=(0, 0, 0),
+    )
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.data.materials.append(mat)
+    bpy.ops.object.shade_smooth()
+    link_obj(obj, col)
+    place_segment(obj, a, b, base_r)
+    return obj
+
+
+def add_trajectory_curve(col, name, points, mats):
+    if len(points) < 2:
+        return None
+    curve_data = bpy.data.curves.new(name=f"{name}_Data", type="CURVE")
+    curve_data.dimensions = "3D"
+    curve_data.bevel_depth = 0.0065
+    curve_data.bevel_resolution = 4
+    spline = curve_data.splines.new(type="POLY")
+    spline.points.add(len(points) - 1)
+    for idx, pt in enumerate(points):
+        spline.points[idx].co = (pt.x, pt.y, pt.z, 1.0)
+    curve_obj = bpy.data.objects.new(name, curve_data)
+    curve_data.materials.append(mats["guide_cyan"])
+    col.objects.link(curve_obj)
+    add_sphere(col, f"{name}_Start", points[0], (0.017, 0.017, 0.017), mats["guide_cyan"])
+    add_sphere(col, f"{name}_End", points[-1], (0.020, 0.020, 0.020), mats["guide_green"])
+    return curve_obj
 
 
 def place_segment(obj, a: Vector, b: Vector, radius: float):
@@ -188,11 +261,15 @@ def build_seated_row(col, offset_x: float, variant: str, mats: dict, total_frame
         add_sphere(col, f"{tag}_Knee_{side}", knee, (0.058, 0.058, 0.058), mats["body"])
         add_box(col, f"{tag}_Shoe_{side}", foot + Vector((0, 0.05, 0.01)), (0.095, 0.21, 0.08), mats["shoe"], (0.95, 0, 0))
 
-    # Static upright torso + head + active target muscle pads
+    # Static upright torso + head + orientation details + active target muscle pads
     torso_mid = ox(0, -0.08, 0.88)
+    add_sphere(col, f"{tag}_Waistband", ox(0, -0.08, 0.60), (0.144, 0.114, 0.032), mats["shoe"])
     add_sphere(col, f"{tag}_Waist", ox(0, -0.08, 0.69), (0.135, 0.105, 0.14), mats["body"])
     add_sphere(col, f"{tag}_Ribcage", torso_mid, (0.175, 0.125, 0.185), mats["body"])
+    add_sphere(col, f"{tag}_ChestVest", ox(0, -0.052, 0.88), (0.140, 0.104, 0.142), mats["vest"])
+    add_segment_cyl(col, f"{tag}_Neck", ox(0, -0.08, 1.03), ox(0, -0.06, 1.14), 0.050, mats["body"])
     add_sphere(col, f"{tag}_Head", ox(0, -0.05, 1.22), (0.095, 0.105, 0.112), mats["body"])
+    add_box(col, f"{tag}_Visor", ox(0, 0.036, 1.22), (0.112, 0.042, 0.036), mats["visor"])
 
     if is_close:
         m_mat = mats["mid_back"]
@@ -207,13 +284,15 @@ def build_seated_row(col, offset_x: float, variant: str, mats: dict, total_frame
         rd_r = add_sphere(col, f"{tag}_RearDelt_R", ox( 0.21, -0.11, 1.01), (0.052, 0.042, 0.048), m_mat)
         muscles = (m_l, m_r, rd_l, rd_r)
 
-    # Animated parts: arms, handle, cable, weight stack
+    # Animated parts: clavicles, shoulders, tapered arms, handle, cable, weight stack
     parts = {}
     for side in ("L", "R"):
-        parts[f"uarm_{side}"] = add_segment_cyl(col, f"{tag}_UpperArm_{side}", ox(0, 0, 1), ox(0, 0.3, 1), 0.048, mats["body"])
-        parts[f"farm_{side}"] = add_segment_cyl(col, f"{tag}_Forearm_{side}", ox(0, 0.3, 1), ox(0, 0.6, 1), 0.039, mats["body"])
-        parts[f"elbow_{side}"] = add_sphere(col, f"{tag}_Elbow_{side}", ox(0, 0.3, 1), (0.046, 0.046, 0.046), mats["body"])
-        parts[f"hand_{side}"] = add_sphere(col, f"{tag}_Hand_{side}", ox(0, 0.6, 1), (0.042, 0.042, 0.042), mats["body_dark"])
+        parts[f"clav_{side}"] = add_segment_cyl(col, f"{tag}_Clavicle_{side}", ox(0, -0.08, 0.96), ox(0, -0.07, 1.01), 0.052, mats["body"])
+        parts[f"sh_{side}"] = add_sphere(col, f"{tag}_Shoulder_{side}", ox(0, -0.07, 1.01), (0.060, 0.060, 0.062), mats["body"])
+        parts[f"uarm_{side}"] = add_taper_limb(col, f"{tag}_UpperArm_{side}", ox(0, 0, 1), ox(0, 0.3, 1), 0.050, 0.040, mats["body"])
+        parts[f"farm_{side}"] = add_taper_limb(col, f"{tag}_Forearm_{side}", ox(0, 0.3, 1), ox(0, 0.6, 1), 0.041, 0.032, mats["body"])
+        parts[f"elbow_{side}"] = add_sphere(col, f"{tag}_Elbow_{side}", ox(0, 0.3, 1), (0.044, 0.044, 0.044), mats["joint"])
+        parts[f"hand_{side}"] = add_sphere(col, f"{tag}_Hand_{side}", ox(0, 0.6, 1), (0.040, 0.040, 0.040), mats["body_dark"])
 
     parts["cable"] = add_segment_cyl(col, f"{tag}_Cable", ox(0, 0.4, pulley_z), pulley_pos, 0.005, mats["chrome"])
     parts["stack"] = add_box(col, f"{tag}_WeightStack", ox(0, 1.42, 0.35), (0.30, 0.14, 0.28), mats["rubber"])
@@ -226,6 +305,7 @@ def build_seated_row(col, offset_x: float, variant: str, mats: dict, total_frame
     # Keyframe animation across cycle
     step = 4
     frames = list(range(1, total_frames + 1, step)) + [total_frames]
+    traj_pts = []
     for f in frames:
         p, bs = eval_rep_curve(f, total_frames)
         protract = (0.048 + bs * 0.015) * (1 - p) + (-0.042) * p
@@ -250,12 +330,14 @@ def build_seated_row(col, offset_x: float, variant: str, mats: dict, total_frame
         el_l, hd_l = solve_ik_2bone(sh_l, tgt_l, 0.31, 0.29, pole_l)
         el_r, hd_r = solve_ik_2bone(sh_r, tgt_r, 0.31, 0.29, pole_r)
 
-        for side, sh, el, hd in (("L", sh_l, el_l, hd_l), ("R", sh_r, el_r, hd_r)):
-            place_segment(parts[f"uarm_{side}"], sh, el, 0.048)
-            place_segment(parts[f"farm_{side}"], el, hd, 0.039)
+        for side, sx, sh, el, hd in (("L", -1.0, sh_l, el_l, hd_l), ("R", 1.0, sh_r, el_r, hd_r)):
+            place_segment(parts[f"clav_{side}"], ox(sx * 0.08, -0.08, 0.98), sh, 0.052)
+            parts[f"sh_{side}"].location = sh
+            place_segment(parts[f"uarm_{side}"], sh, el, 0.050)
+            place_segment(parts[f"farm_{side}"], el, hd, 0.041)
             parts[f"elbow_{side}"].location = el
             parts[f"hand_{side}"].location = hd
-            for k in (f"uarm_{side}", f"farm_{side}", f"elbow_{side}", f"hand_{side}"):
+            for k in (f"clav_{side}", f"sh_{side}", f"uarm_{side}", f"farm_{side}", f"elbow_{side}", f"hand_{side}"):
                 keyframe_transform(parts[k], f)
 
         if is_close:
@@ -272,13 +354,22 @@ def build_seated_row(col, offset_x: float, variant: str, mats: dict, total_frame
         parts["stack"].location = ox(0, 1.42, 0.35 + p * 0.26)
         keyframe_transform(parts["stack"], f)
 
-        # Pinch middle back pads closer at peak for Ex2
+        # Pinch & swell target back pads dynamically with contraction p
+        swell = 1.0 + 0.12 * p
         if is_close:
             mw = 0.052 * (1 - p) + 0.036 * p
             muscles[0].location = ox(-mw, -0.20, 0.90)
             muscles[1].location = ox( mw, -0.20, 0.90)
-            muscles[0].keyframe_insert(data_path="location", frame=f)
-            muscles[1].keyframe_insert(data_path="location", frame=f)
+            for m in muscles:
+                m.scale = (0.048 * swell, 0.026 * swell, 0.095 * (1.0 + 0.05 * p))
+                keyframe_transform(m, f)
+        else:
+            for idx, (m, base_s) in enumerate(zip(muscles, ((0.068, 0.030, 0.055), (0.068, 0.030, 0.055), (0.052, 0.042, 0.048), (0.052, 0.042, 0.048)))):
+                m.scale = (base_s[0] * swell, base_s[1] * swell, base_s[2] * swell)
+                keyframe_transform(m, f)
+        if f <= total_frames // 2:
+            traj_pts.append(hd_l)
+    add_trajectory_curve(col, f"{tag}_Trajectory", traj_pts, mats)
 
 
 # =============================================================================
@@ -300,48 +391,60 @@ def build_dumbbell_row(col, offset_x: float, mats: dict, total_frames=96):
     pelvis = ox(-0.02, -0.24, 0.90)
     chest = ox(-0.02, 0.30, 0.95)
     add_sphere(col, f"{tag}_Pelvis", pelvis, (0.155, 0.125, 0.115), mats["shorts"])
+    add_sphere(col, f"{tag}_Waistband", ox(-0.02, -0.14, 0.915), (0.144, 0.034, 0.114), mats["shoe"])
     add_sphere(col, f"{tag}_MidTorso", ox(-0.02, 0.03, 0.935), (0.150, 0.145, 0.112), mats["body"])
     add_sphere(col, f"{tag}_Chest", chest, (0.172, 0.155, 0.122), mats["body"])
     add_sphere(col, f"{tag}_Head", ox(-0.02, 0.54, 0.945), (0.095, 0.112, 0.105), mats["body"])
+    add_box(col, f"{tag}_Visor", ox(-0.02, 0.59, 0.875), (0.112, 0.036, 0.042), mats["visor"], (math.radians(55), 0, 0))
+    # Green flat-tabletop spine alignment reference above the back
+    add_segment_cyl(col, f"{tag}_BackAlignGuide", ox(-0.02, -0.26, 1.09), ox(-0.02, 0.34, 1.12), 0.006, mats["guide_green"])
 
     # Left kneeling leg on bench
     hip_l = ox(-0.12, -0.22, 0.88)
     knee_l = ox(bx, -0.22, 0.505)
     foot_l = ox(bx, -0.60, 0.505)
-    add_segment_cyl(col, f"{tag}_Thigh_L", hip_l, knee_l, 0.070, mats["shorts"])
-    add_segment_cyl(col, f"{tag}_Shin_L", knee_l, foot_l, 0.050, mats["body"])
+    add_taper_limb(col, f"{tag}_Thigh_L", hip_l, knee_l, 0.076, 0.058, mats["shorts"])
+    add_taper_limb(col, f"{tag}_Shin_L", knee_l, foot_l, 0.054, 0.040, mats["body"])
+    add_sphere(col, f"{tag}_Knee_L", knee_l, (0.060, 0.060, 0.060), mats["joint"])
 
     # Right standing leg on floor
     hip_r = ox(0.09, -0.24, 0.88)
     foot_r = ox(0.30, -0.34, 0.055)
     knee_r, _ = solve_ik_2bone(hip_r, foot_r, 0.44, 0.43, Vector((0.20, 0.95, 0.05)))
-    add_segment_cyl(col, f"{tag}_Thigh_R", hip_r, knee_r, 0.072, mats["shorts"])
-    add_segment_cyl(col, f"{tag}_Shin_R", knee_r, foot_r, 0.052, mats["body"])
+    add_taper_limb(col, f"{tag}_Thigh_R", hip_r, knee_r, 0.078, 0.060, mats["shorts"])
+    add_taper_limb(col, f"{tag}_Shin_R", knee_r, foot_r, 0.054, 0.040, mats["body"])
+    add_sphere(col, f"{tag}_Knee_R", knee_r, (0.062, 0.062, 0.062), mats["joint"])
     add_box(col, f"{tag}_Shoe_R", foot_r + Vector((0, 0.04, -0.015)), (0.10, 0.22, 0.07), mats["shoe"])
 
     # Left supporting arm braced on front of bench
     sh_l = ox(-0.21, 0.30, 0.95)
     hand_l = ox(bx, 0.46, 0.475)
     el_l, _ = solve_ik_2bone(sh_l, hand_l, 0.31, 0.29, Vector((-0.15, -0.95, 0.10)))
-    add_segment_cyl(col, f"{tag}_UpperArm_L", sh_l, el_l, 0.046, mats["body"])
-    add_segment_cyl(col, f"{tag}_Forearm_L", el_l, hand_l, 0.038, mats["body"])
+    add_sphere(col, f"{tag}_Shoulder_L", sh_l, (0.060, 0.060, 0.062), mats["body"])
+    add_taper_limb(col, f"{tag}_UpperArm_L", sh_l, el_l, 0.048, 0.039, mats["body"])
+    add_taper_limb(col, f"{tag}_Forearm_L", el_l, hand_l, 0.040, 0.032, mats["body"])
+    add_sphere(col, f"{tag}_Elbow_L", el_l, (0.044, 0.044, 0.044), mats["joint"])
 
     # Right Outer Lat muscle pad (axilla / outer back)
-    add_sphere(col, f"{tag}_OuterLat_R1", ox(0.115, 0.18, 0.99), (0.045, 0.125, 0.068), mats["outer_lat"])
-    add_sphere(col, f"{tag}_OuterLat_R2", ox(0.105, 0.03, 0.98), (0.038, 0.115, 0.056), mats["outer_lat"])
+    lat_r1 = add_sphere(col, f"{tag}_OuterLat_R1", ox(0.115, 0.18, 0.99), (0.045, 0.125, 0.068), mats["outer_lat"])
+    lat_r2 = add_sphere(col, f"{tag}_OuterLat_R2", ox(0.105, 0.03, 0.98), (0.038, 0.115, 0.056), mats["outer_lat"])
 
-    # Animated right working arm + 5kg dumbbell
-    uarm_r = add_segment_cyl(col, f"{tag}_UpperArm_R", ox(0.18, 0.30, 0.95), ox(0.24, 0.32, 0.65), 0.048, mats["body"])
-    farm_r = add_segment_cyl(col, f"{tag}_Forearm_R", ox(0.24, 0.32, 0.65), ox(0.26, 0.34, 0.36), 0.039, mats["body"])
-    elbow_r = add_sphere(col, f"{tag}_Elbow_R", ox(0.24, 0.32, 0.65), (0.046, 0.046, 0.046), mats["body"])
-    hand_r = add_sphere(col, f"{tag}_Hand_R", ox(0.26, 0.34, 0.36), (0.043, 0.043, 0.043), mats["body_dark"])
+    # Animated right working arm + 5kg dumbbell with red accent end caps
+    sh_obj_r = add_sphere(col, f"{tag}_Shoulder_R", ox(0.175, 0.30, 0.95), (0.060, 0.060, 0.062), mats["body"])
+    uarm_r = add_taper_limb(col, f"{tag}_UpperArm_R", ox(0.18, 0.30, 0.95), ox(0.24, 0.32, 0.65), 0.050, 0.040, mats["body"])
+    farm_r = add_taper_limb(col, f"{tag}_Forearm_R", ox(0.24, 0.32, 0.65), ox(0.26, 0.34, 0.36), 0.041, 0.032, mats["body"])
+    elbow_r = add_sphere(col, f"{tag}_Elbow_R", ox(0.24, 0.32, 0.65), (0.044, 0.044, 0.044), mats["joint"])
+    hand_r = add_sphere(col, f"{tag}_Hand_R", ox(0.26, 0.34, 0.36), (0.042, 0.042, 0.042), mats["body_dark"])
 
     db_shaft = add_segment_cyl(col, f"{tag}_Dumbbell_5kg_Shaft", ox(0.26, 0.22, 0.36), ox(0.26, 0.46, 0.36), 0.016, mats["chrome"])
     db_plate_f = add_segment_cyl(col, f"{tag}_Dumbbell_5kg_PlateF", ox(0.26, 0.41, 0.36), ox(0.26, 0.46, 0.36), 0.062, mats["rubber"])
     db_plate_b = add_segment_cyl(col, f"{tag}_Dumbbell_5kg_PlateB", ox(0.26, 0.22, 0.36), ox(0.26, 0.27, 0.36), 0.062, mats["rubber"])
+    db_acc_f = add_segment_cyl(col, f"{tag}_Dumbbell_5kg_AccentF", ox(0.26, 0.46, 0.36), ox(0.26, 0.468, 0.36), 0.032, mats["accent"])
+    db_acc_b = add_segment_cyl(col, f"{tag}_Dumbbell_5kg_AccentB", ox(0.26, 0.212, 0.36), ox(0.26, 0.22, 0.36), 0.032, mats["accent"])
 
     step = 4
     frames = list(range(1, total_frames + 1, step)) + [total_frames]
+    traj_pts = []
     for f in frames:
         p, bs = eval_rep_curve(f, total_frames)
         drop_z = -0.035 * (1 - p) - 0.025 * bs + 0.028 * p
@@ -357,53 +460,116 @@ def build_dumbbell_row(col, offset_x: float, mats: dict, total_frames=96):
         pole_r = Vector((0.14, -0.24, 0.96))  # Elbow drives toward ceiling!
         el_r, hd_r = solve_ik_2bone(sh_r, tgt_r, 0.31, 0.29, pole_r)
 
-        place_segment(uarm_r, sh_r, el_r, 0.048)
-        place_segment(farm_r, el_r, hd_r, 0.039)
+        sh_obj_r.location = sh_r
+        place_segment(uarm_r, sh_r, el_r, 0.050)
+        place_segment(farm_r, el_r, hd_r, 0.041)
         elbow_r.location = el_r
         hand_r.location = hd_r
 
-        place_segment(db_shaft, hd_r + Vector((0, -0.12, 0)), hd_r + Vector((0, 0.12, 0)), 0.016)
-        place_segment(db_plate_f, hd_r + Vector((0, 0.075, 0)), hd_r + Vector((0, 0.125, 0)), 0.062)
-        place_segment(db_plate_b, hd_r + Vector((0, -0.125, 0)), hd_r + Vector((0, -0.075, 0)), 0.062)
+        place_segment(db_shaft, hd_r + Vector((0, -0.125, 0)), hd_r + Vector((0, 0.125, 0)), 0.016)
+        place_segment(db_plate_f, hd_r + Vector((0, 0.072, 0)), hd_r + Vector((0, 0.124, 0)), 0.062)
+        place_segment(db_plate_b, hd_r + Vector((0, -0.124, 0)), hd_r + Vector((0, -0.072, 0)), 0.062)
+        place_segment(db_acc_f, hd_r + Vector((0, 0.124, 0)), hd_r + Vector((0, 0.132, 0)), 0.032)
+        place_segment(db_acc_b, hd_r + Vector((0, -0.132, 0)), hd_r + Vector((0, -0.124, 0)), 0.032)
 
-        for obj in (uarm_r, farm_r, elbow_r, hand_r, db_shaft, db_plate_f, db_plate_b):
+        swell = 1.0 + 0.12 * p
+        lat_r1.scale = (0.045 * swell, 0.125 * swell, 0.068 * swell)
+        lat_r2.scale = (0.038 * swell, 0.115 * swell, 0.056 * swell)
+
+        for obj in (sh_obj_r, uarm_r, farm_r, elbow_r, hand_r, db_shaft, db_plate_f, db_plate_b, db_acc_f, db_acc_b, lat_r1, lat_r2):
             keyframe_transform(obj, f)
+        if f <= total_frames // 2:
+            traj_pts.append(hd_r)
+    add_trajectory_curve(col, f"{tag}_Trajectory", traj_pts, mats)
 
 
 # =============================================================================
 # 5. STUDIO LIGHTING, CAMERA & MAIN ENTRY
 # =============================================================================
-def setup_studio(total_frames=96):
+def setup_studio(mats, total_frames=96):
     scene = bpy.context.scene
     scene.frame_start = 1
     scene.frame_end = total_frames
     scene.render.fps = 24
 
+    try:
+        scene.view_settings.view_transform = "AgX"
+    except Exception:
+        try:
+            scene.view_settings.view_transform = "Filmic"
+        except Exception:
+            pass
+    try:
+        scene.view_settings.look = "Medium High Contrast"
+    except Exception:
+        pass
+
+    world = scene.world or bpy.data.worlds.new("StudioWorld")
+    scene.world = world
+    world.use_nodes = True
+    bg = world.node_tree.nodes.get("Background")
+    if bg is not None:
+        bg.inputs[0].default_value = (0.045, 0.055, 0.075, 1.0)
+        bg.inputs[1].default_value = 0.65
+
+    if hasattr(scene, "eevee"):
+        for attr, val in (("use_gtao", True), ("use_bloom", True), ("bloom_intensity", 0.04)):
+            if hasattr(scene.eevee, attr):
+                setattr(scene.eevee, attr, val)
+
     studio_col = make_collection("Studio")
-    # Key & Fill lights
-    bpy.ops.object.light_add(type="AREA", location=(2.5, -2.5, 4.2))
+
+    bpy.ops.mesh.primitive_plane_add(size=14.0, location=(0.0, 0.4, -0.002))
+    floor = bpy.context.active_object
+    floor.name = "StudioFloor"
+    floor.data.materials.append(mats["studio_floor"])
+    link_obj(floor, studio_col)
+
+    # 3-Point Studio Lighting: warm Key, cool Fill, crisp Rim
+    bpy.ops.object.light_add(type="AREA", location=(2.6, -2.6, 4.4))
     key = bpy.context.active_object
     key.name = "KeyLight"
-    key.data.energy = 600
-    key.data.size = 2.5
+    key.data.energy = 750
+    key.data.size = 2.8
+    key.data.color = (1.0, 0.96, 0.91)
     key.rotation_euler = (math.radians(45), 0, math.radians(35))
     link_obj(key, studio_col)
 
-    bpy.ops.object.light_add(type="AREA", location=(-3.0, 2.0, 3.0))
+    bpy.ops.object.light_add(type="AREA", location=(-3.2, 2.2, 3.2))
     fill = bpy.context.active_object
     fill.name = "FillLight"
-    fill.data.energy = 260
-    fill.data.size = 3.0
+    fill.data.energy = 320
+    fill.data.size = 3.2
+    fill.data.color = (0.82, 0.90, 1.0)
     fill.rotation_euler = (math.radians(55), 0, math.radians(-135))
     link_obj(fill, studio_col)
+
+    bpy.ops.object.light_add(type="AREA", location=(0.0, 4.5, 3.4))
+    rim = bpy.context.active_object
+    rim.name = "RimLight"
+    rim.data.energy = 420
+    rim.data.size = 4.5
+    rim.data.color = (0.78, 0.88, 1.0)
+    rim.rotation_euler = (math.radians(-58), 0, 0)
+    link_obj(rim, studio_col)
 
     # Camera framing all 3 exercises from elevated 3/4 rear angle
     bpy.ops.object.camera_add(location=(0.0, -4.6, 2.7))
     cam = bpy.context.active_object
     cam.name = "MainCamera"
     cam.rotation_euler = (math.radians(66), 0, 0)
+    cam.data.lens = 42.0
     scene.camera = cam
     link_obj(cam, studio_col)
+
+
+def smooth_action_keyframes():
+    for action in getattr(bpy.data, "actions", []):
+        for fcurve in getattr(action, "fcurves", []):
+            for kp in getattr(fcurve, "keyframe_points", []):
+                kp.interpolation = "BEZIER"
+                kp.handle_left_type = "AUTO_CLAMPED"
+                kp.handle_right_type = "AUTO_CLAMPED"
 
 
 def main():
@@ -411,17 +577,24 @@ def main():
     total_frames = 96
 
     mats = {
-        "body":      make_material("BodyClay", (0.74, 0.77, 0.82), roughness=0.55),
-        "body_dark": make_material("BodyDark", (0.42, 0.46, 0.53), roughness=0.50),
-        "shorts":    make_material("Shorts", (0.22, 0.26, 0.34), roughness=0.70),
-        "shoe":      make_material("Shoe", (0.16, 0.18, 0.22), roughness=0.60),
-        "steel":     make_material("GymSteel", (0.30, 0.33, 0.38), metallic=0.65, roughness=0.35),
-        "chrome":    make_material("ChromeBar", (0.82, 0.85, 0.90), metallic=0.92, roughness=0.18),
-        "pad":       make_material("BenchPad", (0.14, 0.16, 0.20), roughness=0.65),
-        "rubber":    make_material("RubberWeight", (0.11, 0.12, 0.14), roughness=0.75),
-        "mid_back":  make_material("Muscle_MidBack", (0.95, 0.24, 0.24), roughness=0.4, emission_color=(0.95, 0.24, 0.24), emission_strength=1.4),
-        "up_back":   make_material("Muscle_UpBack", (0.98, 0.46, 0.12), roughness=0.4, emission_color=(0.98, 0.46, 0.12), emission_strength=1.4),
-        "outer_lat": make_material("Muscle_OuterLat", (0.94, 0.24, 0.54), roughness=0.4, emission_color=(0.94, 0.24, 0.54), emission_strength=1.4),
+        "body":         make_material("BodyClay", (0.74, 0.77, 0.82), roughness=0.48, coat=0.08),
+        "vest":         make_material("BodyVest", (0.85, 0.88, 0.93), roughness=0.44, coat=0.10),
+        "joint":        make_material("JointCap", (0.50, 0.56, 0.65), roughness=0.40, metallic=0.12),
+        "body_dark":    make_material("BodyDark", (0.40, 0.44, 0.52), roughness=0.46),
+        "shorts":       make_material("Shorts", (0.21, 0.25, 0.33), roughness=0.68),
+        "shoe":         make_material("Shoe", (0.15, 0.17, 0.21), roughness=0.52, coat=0.12),
+        "visor":        make_material("HeadVisor", (0.18, 0.34, 0.52), metallic=0.28, roughness=0.18, coat=0.45),
+        "steel":        make_material("GymSteel", (0.28, 0.31, 0.37), metallic=0.72, roughness=0.34),
+        "chrome":       make_material("ChromeBar", (0.84, 0.87, 0.92), metallic=0.95, roughness=0.14),
+        "pad":          make_material("BenchPad", (0.13, 0.15, 0.19), roughness=0.58, coat=0.06),
+        "rubber":       make_material("RubberWeight", (0.10, 0.11, 0.13), roughness=0.72),
+        "accent":       make_material("PlateAccent", (0.86, 0.21, 0.24), roughness=0.34, metallic=0.15),
+        "studio_floor": make_material("StudioFloor", (0.10, 0.115, 0.145), roughness=0.86),
+        "mid_back":     make_material("Muscle_MidBack", (0.95, 0.24, 0.24), roughness=0.34, emission_color=(0.95, 0.24, 0.24), emission_strength=1.55),
+        "up_back":      make_material("Muscle_UpBack", (0.98, 0.46, 0.12), roughness=0.34, emission_color=(0.98, 0.46, 0.12), emission_strength=1.55),
+        "outer_lat":    make_material("Muscle_OuterLat", (0.94, 0.24, 0.54), roughness=0.34, emission_color=(0.94, 0.24, 0.54), emission_strength=1.55),
+        "guide_cyan":   make_material("Guide_Trajectory", (0.16, 0.78, 0.95), roughness=0.25, emission_color=(0.16, 0.78, 0.95), emission_strength=1.8),
+        "guide_green":  make_material("Guide_Anchor", (0.20, 0.84, 0.50), roughness=0.25, emission_color=(0.20, 0.84, 0.50), emission_strength=1.5, alpha=0.45),
     }
 
     col2 = make_collection("Ex2_CloseGripRow")
@@ -432,8 +605,9 @@ def main():
     build_seated_row(col3, offset_x= 0.00, variant="wide",  mats=mats, total_frames=total_frames)
     build_dumbbell_row(col4, offset_x= 1.65, mats=mats, total_frames=total_frames)
 
-    setup_studio(total_frames)
-    print("Created all 3 animated 3D back rowing exercises! Press Space in Blender to play.")
+    setup_studio(mats, total_frames)
+    smooth_action_keyframes()
+    print("Created all 3 studio-grade animated 3D back rowing exercises! Press Space in Blender to play.")
 
 
 if __name__ == "__main__":
