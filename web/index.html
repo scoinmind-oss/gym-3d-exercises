@@ -1,0 +1,2176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>健身空间 · 全部位 3D 动作建模库（5 大部位 · 22 动作）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0f1117;
+      --content: #131620;
+      --card: #171b26;
+      --sidebar: #141822;
+      --border: #2a3142;
+      --card-border: #232938;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --secondary: #222838;
+      --secondary-foreground: #e2e8f0;
+      --accent: #38bdf8;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+    html.light {
+      --background: #f8fafc;
+      --content: #ffffff;
+      --card: #ffffff;
+      --sidebar: #f1f5f9;
+      --border: #e2e8f0;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #f1f5f9;
+      --secondary-foreground: #1e293b;
+      --accent: #0284c7;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    canvas { touch-action: none; display: block; }
+    .tab-scroll::-webkit-scrollbar { height: 4px; }
+    .tab-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+    input[type="range"] { accent-color: var(--primary); }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="min-h-screen flex flex-col max-w-[1460px] mx-auto px-3 sm:px-5 py-3 sm:py-4 gap-3">
+    <!-- Top Header: Title + Body-Part Categories + Form Switch -->
+    <header class="flex flex-col gap-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold text-sm shrink-0">3D</span>
+          <div class="min-w-0">
+            <h1 class="text-base sm:text-lg font-semibold leading-tight truncate">健身空间 · 全部位 3D 动作建模库</h1>
+            <p class="text-xs text-[var(--muted-foreground)] truncate">胸 5 · 背 5 · 肩 4 · 手臂 3 · 腿 5（新建模 19 个 + 复用已有背部划船 3 个）</p>
+          </div>
+        </div>
+        <button id="btnThemeToggle" title="切换浅色/深色主题" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium hover:bg-[var(--secondary)] transition-colors">浅/深色</button>
+        <!-- Correct vs Mistake Switch -->
+        <div class="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5 text-xs shrink-0">
+          <button id="btnFormCorrect" class="px-2.5 py-1.5 rounded-md font-medium transition-colors">标准动作</button>
+          <button id="btnFormWrong" class="px-2.5 py-1.5 rounded-md font-medium transition-colors">常见错误对比</button>
+        </div>
+      </div>
+
+      <!-- Level 1: Body Part Tabs -->
+      <nav id="catTabs" class="tab-scroll flex items-center gap-1.5 overflow-x-auto pb-0.5" role="tablist"></nav>
+
+      <!-- Level 2: Exercise Pills within Selected Body Part -->
+      <div id="exTabs" class="tab-scroll flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0">
+      <!-- Left: Interactive 3D Viewport -->
+      <section class="lg:col-span-8 flex flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] overflow-hidden">
+        <!-- Camera Presets & Display Toggles -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--card-border)] text-xs">
+          <div class="flex items-center gap-1 flex-wrap">
+            <span class="text-[var(--muted-foreground)] mr-1 hidden sm:inline">机位:</span>
+            <button data-cam="iso" class="cam-btn px-2 py-1 rounded-md border transition-colors">3/4 斜角</button>
+            <button data-cam="focus" class="cam-btn px-2 py-1 rounded-md border transition-colors">发力面</button>
+            <button data-cam="top" class="cam-btn px-2 py-1 rounded-md border transition-colors">俯视</button>
+            <button data-cam="side" class="cam-btn px-2 py-1 rounded-md border transition-colors">侧面轨迹</button>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none">
+              <input id="chkMuscles" type="checkbox" checked class="accent-[var(--primary)]" />
+              <span>肌群高亮</span>
+            </label>
+            <label class="inline-flex items-center gap-1 cursor-pointer select-none">
+              <input id="chkGuides" type="checkbox" checked class="accent-[var(--primary)]" />
+              <span>3D 辅助线</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 3D WebGL Canvas -->
+        <div id="viewportWrap" class="relative w-full h-[360px] sm:h-[460px] lg:h-[520px] select-none overflow-hidden">
+          <canvas id="glCanvas" class="w-full h-full cursor-grab active:cursor-grabbing"></canvas>
+
+          <!-- Top-Left Phase & Wrong Banner -->
+          <div class="pointer-events-none absolute top-2.5 left-2.5 flex flex-col gap-1.5 max-w-[76%]">
+            <div id="phaseBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] shadow-sm">
+              <span id="phaseDot" class="w-2 h-2 rounded-full bg-[var(--primary)] shrink-0"></span>
+              <span id="phaseText" class="truncate">发力收缩</span>
+            </div>
+            <div id="wrongBanner" class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-[var(--card)] text-[var(--error)] border border-[var(--error)] shadow-sm">
+              <span>错误示范：琥珀黄区域为代偿/受伤风险部位</span>
+            </div>
+          </div>
+
+          <!-- Top-Right Zoom / Reset -->
+          <div class="absolute top-2.5 right-2.5 flex flex-col gap-1">
+            <button id="btnZoomIn" title="放大" class="w-7 h-7 rounded-md bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] text-sm font-semibold hover:bg-[var(--secondary)] shadow-sm">+</button>
+            <button id="btnZoomOut" title="缩小" class="w-7 h-7 rounded-md bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] text-sm font-semibold hover:bg-[var(--secondary)] shadow-sm">−</button>
+            <button id="btnResetCam" title="重置视角" class="w-7 h-7 rounded-md bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] text-xs font-semibold hover:bg-[var(--secondary)] shadow-sm">↺</button>
+          </div>
+
+          <!-- Bottom-Left Live Telemetry -->
+          <div class="pointer-events-none absolute bottom-2.5 left-2.5 flex flex-wrap gap-1.5 text-xs">
+            <span id="metricPrimary" class="px-2 py-1 rounded bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] shadow-sm font-mono tabular-nums">动作姿态</span>
+            <span id="metricTarget" class="px-2 py-1 rounded bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] shadow-sm">轨迹落点</span>
+            <span id="metricMuscle" class="px-2 py-1 rounded bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)] shadow-sm">目标肌群</span>
+          </div>
+
+          <!-- Bottom-Right Drag Hint -->
+          <div class="pointer-events-none absolute bottom-2.5 right-2.5 hidden sm:block text-xs text-[var(--muted-foreground)] bg-[var(--card)] px-2 py-0.5 rounded border border-[var(--border)] shadow-sm">
+            左键拖动旋转 · 滚轮缩放
+          </div>
+        </div>
+
+        <!-- Playback & Scrubber Controls -->
+        <div class="flex flex-wrap items-center gap-2.5 px-3 py-2.5 border-t border-[var(--card-border)] text-xs">
+          <button id="btnPlayPause" class="px-3 py-1.5 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium min-w-[68px] text-center">暂停</button>
+          <div class="inline-flex items-center rounded-md border border-[var(--border)] overflow-hidden">
+            <button data-speed="0.45" class="speed-btn px-2 py-1.5 transition-colors">0.5× 慢放</button>
+            <button data-speed="1.0" class="speed-btn px-2 py-1.5 transition-colors">1.0× 正常</button>
+          </div>
+          <div class="flex-1 flex items-center gap-2 min-w-[160px]">
+            <span class="text-[var(--muted-foreground)] shrink-0">动作进度</span>
+            <input id="phaseSlider" type="range" min="0" max="1000" value="0" class="flex-1" />
+            <span id="phasePct" class="font-mono tabular-nums w-9 text-right">0%</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Coaching Details & Legend -->
+      <aside class="lg:col-span-4 flex flex-col gap-3">
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col gap-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h2 id="infoTitle" class="text-base font-semibold leading-snug">跪姿俯卧撑</h2>
+              <p id="infoSubtitle" class="text-xs text-[var(--muted-foreground)] mt-0.5">自重入门推胸 · 身体成直线</p>
+            </div>
+            <span id="infoBadge" class="shrink-0 px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--secondary)] text-[var(--primary)] border border-[var(--border)]">胸大肌</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 text-xs">
+            <div class="rounded-lg bg-[var(--secondary)] p-2 border border-[var(--card-border)]">
+              <div class="text-[var(--muted-foreground)]">器材</div>
+              <div id="specEquip" class="font-semibold mt-0.5">瑜伽垫/自重</div>
+            </div>
+            <div class="rounded-lg bg-[var(--secondary)] p-2 border border-[var(--card-border)]">
+              <div class="text-[var(--muted-foreground)]">关键轨迹</div>
+              <div id="specCue" class="font-semibold mt-0.5">手肘 45° 内收</div>
+            </div>
+            <div class="rounded-lg bg-[var(--secondary)] p-2 border border-[var(--card-border)]">
+              <div class="text-[var(--muted-foreground)]">目标落点</div>
+              <div id="specTarget" class="font-semibold mt-0.5">胸口近地</div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wide">标准动作要点</div>
+            <ul id="infoSteps" class="space-y-1.5 text-xs leading-relaxed"></ul>
+          </div>
+
+          <div class="rounded-lg p-2.5 bg-[var(--secondary)] border border-[var(--border)] text-xs leading-relaxed">
+            <span class="font-semibold text-[var(--primary)]">正确发力感：</span>
+            <span id="infoFeel"></span>
+          </div>
+
+          <div class="rounded-lg p-2.5 bg-[var(--secondary)] border border-[var(--warning)] text-xs leading-relaxed">
+            <div class="font-semibold text-[var(--warning)] mb-0.5">常见错误与自检（点上方「常见错误对比」看 3D）</div>
+            <div id="infoMistake"></div>
+          </div>
+        </div>
+
+        <!-- Muscle Color Legend -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col gap-2.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold">3D 肌群发光图例</span>
+            <span class="text-[var(--muted-foreground)]">5 大部位 · 22 个动作</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" style="background:#ef4444; box-shadow:0 0 8px #ef4444;"></span><span>胸肌 / 中背厚度</span></div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" style="background:#14b8a6; box-shadow:0 0 8px #14b8a6;"></span><span>背阔肌下拉宽度</span></div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" style="background:#f97316; box-shadow:0 0 8px #f97316;"></span><span>三角肌 / 上背后肩</span></div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" style="background:#a855f7; box-shadow:0 0 8px #a855f7;"></span><span>手臂二头 / 三头</span></div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" style="background:#10b981; box-shadow:0 0 8px #10b981;"></span><span>股四头肌 / 小腿</span></div>
+            <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full shrink-0" style="background:#ec4899; box-shadow:0 0 8px #ec4899;"></span><span>臀大肌 / 腘绳肌 / 外侧背</span></div>
+            <div class="flex items-center gap-2 col-span-2 pt-1 border-t border-[var(--card-border)]"><span class="w-3 h-3 rounded-full shrink-0" style="background:#eab308; box-shadow:0 0 8px #eab308;"></span><span>琥珀黄 = 错误示范中的代偿/受伤风险部位</span></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+<script>
+(() => {
+  // =========================================================================
+  // 1. COMPLETE EXERCISE CATALOG (5 CATEGORIES · 22 EXERCISES)
+  // =========================================================================
+  const CATEGORIES = [
+    { id: 'chest',     label: '胸',   count: 5 },
+    { id: 'back',      label: '背',   count: 5 },
+    { id: 'shoulders', label: '肩',   count: 4 },
+    { id: 'arms',      label: '手臂', count: 3 },
+    { id: 'legs',      label: '腿',   count: 5 }
+  ];
+
+  const EXERCISES = [
+    // ======================== 胸 (5) ========================
+    {
+      id: 'kneeling_pushup', cat: 'chest', name: '跪姿俯卧撑', badge: '胸大肌整体',
+      subtitle: '自重基础推胸 · 膝盖到头保持一条直线',
+      equip: '瑜伽垫 / 自重', cue: '手肘 45° 后收', target: '胸口贴近地面',
+      feel: '下放时胸口有拉伸感，推起时两手像把地面往中间夹紧，胸肌发胀。',
+      mistake: '最容易「塌腰撅屁股」或「手肘向外打开 90° 成大字型」伤肩。保持核心收紧成平板、手肘向斜后方 45° 收！',
+      steps: [
+        '双膝跪垫、小腿微抬交叉，双手略宽于肩撑地，位于胸口正下方。',
+        '收紧腹部与臀部，让<strong>膝盖 → 髋 → 肩 → 头</strong>保持一条笔直斜线（绿色参考线）。',
+        '吸气慢放，手肘向身体斜后方约 <strong>45°</strong> 弯曲，直到胸口接近地面。',
+        '呼气推起至手臂接近伸直（肘微屈不锁死），顶峰夹紧胸肌停半秒。'
+      ],
+      cams: {
+        iso:   { yaw: 0.92, pitch: 0.32, dist: 2.35, target: [0, 0.34, 0.05] },
+        focus: { yaw: 0.0,  pitch: 0.24, dist: 2.15, target: [0, 0.36, 0.15] },
+        top:   { yaw: 0.0,  pitch: 1.42, dist: 2.25, target: [0, 0.25, 0.05] },
+        side:  { yaw: 1.57, pitch: 0.10, dist: 2.25, target: [0, 0.34, 0.05] }
+      }
+    },
+    {
+      id: 'smith_bench', cat: 'chest', name: '史密斯卧推', badge: '胸肌中部厚度',
+      subtitle: '固定垂直轨道 · 安全稳定推大重量',
+      equip: '史密斯机 + 平凳', cue: '杠铃落中下胸', target: '垂直上下轨道',
+      feel: '肩胛骨收紧贴紧凳面、沉肩挺胸，推起时胸大肌中缝明显挤压。',
+      mistake: '落杠位置太高（压到脖子/锁骨）+ 手肘张开 90° 会让前肩剧痛；屁股离开凳面起桥过度会伤腰。',
+      steps: [
+        '平凳摆正，躺下后让史密斯杠铃正对<strong>乳头连线 / 中下胸</strong>上方，双脚稳踩地面。',
+        '肩胛骨后缩下沉贴紧凳面，双手宽于肩正握，小臂全程尽量<strong>垂直地面</strong>。',
+        '控制慢放至杠铃轻触或距胸口 2 厘米，大臂与躯干呈约 <strong>50°~60°</strong>。',
+        '沿垂直轨道稳推至接近伸直，顶峰停顿半秒感受胸肌收紧。'
+      ],
+      cams: {
+        iso:   { yaw: 0.85, pitch: 0.34, dist: 2.65, target: [0, 0.72, 0.08] },
+        focus: { yaw: 0.0,  pitch: 0.55, dist: 2.35, target: [0, 0.76, 0.12] },
+        top:   { yaw: 0.0,  pitch: 1.42, dist: 2.55, target: [0, 0.65, 0.10] },
+        side:  { yaw: 1.57, pitch: 0.14, dist: 2.55, target: [0, 0.72, 0.08] }
+      }
+    },
+    {
+      id: 'incline_db_press', cat: 'chest', name: '上斜哑铃卧推', badge: '上胸锁骨束',
+      subtitle: '30° 上斜凳 · 打造饱满上胸线条',
+      equip: '30° 上斜凳 + 哑铃', cue: '微弧线向上推', target: '上胸正上方',
+      feel: '锁骨下方那一整块上胸持续充血，下放时上胸外侧有清晰拉伸感。',
+      mistake: '凳子角度调太陡（>45°）或手肘张成 90° 会全变成练前肩；顶峰别把哑铃重重撞在一起。',
+      steps: [
+        '卧推凳调至 <strong>30° 上斜</strong>，上背和臀部贴实凳面，双脚踩稳，沉肩挺胸。',
+        '双手握哑铃置于上胸两侧，手肘略微向内收（与躯干约 <strong>45°~55°</strong>），小臂垂直地面。',
+        '呼气沿微微向内收敛的弧线推向天花板（上胸正上方），顶峰两哑铃留一拳距离。',
+        '吸气慢放 2~3 秒至哑铃与上胸齐平，充分拉伸后再推起。'
+      ],
+      cams: {
+        iso:   { yaw: 0.78, pitch: 0.30, dist: 2.45, target: [0, 0.84, 0.04] },
+        focus: { yaw: 0.0,  pitch: 0.36, dist: 2.20, target: [0, 0.88, 0.08] },
+        top:   { yaw: 0.0,  pitch: 1.40, dist: 2.35, target: [0, 0.76, 0.06] },
+        side:  { yaw: 1.57, pitch: 0.12, dist: 2.35, target: [0, 0.82, 0.06] }
+      }
+    },
+    {
+      id: 'pec_deck_fly', cat: 'chest', name: '夹胸（蝴蝶机）', badge: '胸肌中缝/孤立',
+      subtitle: '弧线环抱轨迹 · 极致挤压胸大肌',
+      equip: '蝴蝶机夹胸器', cue: '微屈肘环抱大树', target: '胸口正前方合拢',
+      feel: '想象用双肘内侧去靠拢（不是用手掌推），胸口正中间像被向里挤爆。',
+      mistake: '含胸驼背让肩膀离开靠垫、耸肩借力，或者手肘大幅弯曲变成「推」而不是「夹」。',
+      steps: [
+        '调好座椅高度使把手与<strong>胸口中部</strong>齐平，整个上背和肩胛紧贴靠垫。',
+        '挺胸沉肩，双臂打开握把手，手肘保持<strong>微屈固定角度（约 155°）</strong>全程不变。',
+        '呼气像「环抱一棵大树」一样划弧线向胸前合拢，顶峰停顿半秒用力夹胸。',
+        '吸气控制慢放回两侧至胸肌充分拉伸（大臂不超过身体平面太多以免拉伤前肩）。'
+      ],
+      cams: {
+        iso:   { yaw: 0.72, pitch: 0.30, dist: 2.45, target: [0, 0.92, 0.06] },
+        focus: { yaw: 0.0,  pitch: 0.16, dist: 2.25, target: [0, 0.94, 0.15] },
+        top:   { yaw: 0.0,  pitch: 1.42, dist: 2.25, target: [0, 0.82, 0.08] },
+        side:  { yaw: 1.57, pitch: 0.14, dist: 2.45, target: [0, 0.92, 0.06] }
+      }
+    },
+    {
+      id: 'low_cable_fly', cat: 'chest', name: '低位绳索夹胸', badge: '上胸 + 中缝',
+      subtitle: '从低位斜向上夹 · 持续张力雕刻上胸',
+      equip: '龙门架双低位滑轮', cue: '由下向上划弧线', target: '上胸/下巴前方',
+      feel: '从锁骨下方一路斜向内侧收紧，顶峰双手微翻掌心朝上时上胸挤压感极强。',
+      mistake: '千万别弯手肘变成「二头弯举拉上去」，也别大幅后仰甩身借力。',
+      steps: [
+        '龙门架滑轮调至最低位，向前迈一步成前后弓步站稳，身体微前倾约 10° 挺胸。',
+        '双手握 D 形把手置于髋部斜下方，手肘微屈锁定角度。',
+        '呼气沿斜向上弧线将双手向上、向内夹至<strong>上胸/下巴前方</strong>，顶峰挤压停半秒。',
+        '吸气顺着原弧线慢放回斜下方，全程保持绳索张力不断。'
+      ],
+      cams: {
+        iso:   { yaw: 0.65, pitch: 0.24, dist: 2.85, target: [0, 1.04, 0.05] },
+        focus: { yaw: 0.0,  pitch: 0.14, dist: 2.65, target: [0, 1.06, 0.08] },
+        top:   { yaw: 0.0,  pitch: 1.40, dist: 2.65, target: [0, 0.95, 0.08] },
+        side:  { yaw: 1.57, pitch: 0.10, dist: 2.65, target: [0, 1.02, 0.08] }
+      }
+    },
+
+    // ======================== 背 (5 = 2新 + 3复用) ========================
+    {
+      id: 'wide_lat_pulldown', cat: 'back', name: '高位下拉', badge: '背阔肌宽度',
+      subtitle: '宽握长杠 · 拉宽整个背部倒三角',
+      equip: '高位下拉机 + 宽把', cue: '沉肩·肘向下收', target: '锁骨 / 上胸口',
+      feel: '先沉肩再拉，感觉腋下两侧背阔肌像扇子一样往下收紧，而不是手臂硬拽。',
+      mistake: '身体大幅后仰变成划船借力、耸肩缩脖子、或把横杠拉太低压到肚子。',
+      steps: [
+        '大腿卡紧压腿垫，双手宽于肩约 1.5 倍正握横杠，身体微后倾约 <strong>12°</strong> 挺胸。',
+        '底端（顶峰伸展）允许肩膀微微向上放开，充分拉长背阔肌。',
+        '启动时<strong>先沉肩</strong>，想着把双肘向身体两侧下方压，把横杠拉到<strong>上胸/锁骨</strong>附近。',
+        '顶峰夹背停顿半秒，再控制慢放回上方。'
+      ],
+      cams: {
+        iso:   { yaw: 2.52, pitch: 0.26, dist: 2.75, target: [0, 1.12, 0.10] },
+        focus: { yaw: 3.14, pitch: 0.14, dist: 2.45, target: [0, 1.10, 0.05] },
+        top:   { yaw: 3.14, pitch: 1.38, dist: 2.45, target: [0, 1.05, 0.10] },
+        side:  { yaw: 1.57, pitch: 0.10, dist: 2.65, target: [0, 1.10, 0.15] }
+      }
+    },
+    {
+      id: 'close_lat_pulldown', cat: 'back', name: '窄距下拉', badge: '背阔肌下部/厚度',
+      subtitle: '三角窄把对握 · 深度拉伸背阔肌下沿',
+      equip: '高位下拉机 + 三角把', cue: '双肘贴躯干前下压', target: '胸骨 / 中胸口',
+      feel: '背阔肌靠下、靠中间区域拉得更长，拉到底时双肘贴着肋骨前侧把背挤实。',
+      mistake: '手肘往外张开，或含胸低头用三头肌往下压。保持挺胸微后仰、肘部顺身前往下走。',
+      steps: [
+        '换装三角对握把，大腿固定在挡板下，挺胸并微后倾约 <strong>15°</strong>。',
+        '双臂向上充分伸展，感受背阔肌下沿完全拉长。',
+        '呼气先沉肩，双肘<strong>贴近躯干前侧</strong>笔直向下拉，把三角把拉至<strong>胸骨/中胸</strong>前。',
+        '顶峰停半秒夹紧背部，再缓慢有控制地放回最高点。'
+      ],
+      cams: {
+        iso:   { yaw: 2.45, pitch: 0.26, dist: 2.75, target: [0, 1.12, 0.10] },
+        focus: { yaw: 3.14, pitch: 0.14, dist: 2.45, target: [0, 1.10, 0.05] },
+        top:   { yaw: 3.14, pitch: 1.38, dist: 2.45, target: [0, 1.05, 0.10] },
+        side:  { yaw: 1.57, pitch: 0.10, dist: 2.65, target: [0, 1.10, 0.15] }
+      }
+    },
+    {
+      id: 'seated_close_row', cat: 'back', name: '坐姿窄距划船', badge: '中背厚度', reused: true,
+      subtitle: '已有模型复用 · 三角把，手肘贴身拉向肚子',
+      equip: '坐姿划船机 + 三角把', cue: '手肘贴身直后拉', target: '肚脐 / 腹部',
+      feel: '背中间往里夹紧，像把一支笔牢牢夹在两块肩胛骨中间。',
+      mistake: '耸肩、手肘外张或大幅后仰用下背甩重量。保持躯干稳定挺直、沉肩贴肘。',
+      steps: [
+        '双脚稳踩踏板、膝盖微屈，上半身挺直微挺胸，双手并拢握三角把。',
+        '前放时肩胛骨微向前打开充分拉伸中背。',
+        '手肘<strong>贴紧身体两侧</strong>往后拉，拉到把手轻碰<strong>肚子</strong>。',
+        '顶峰夹紧肩胛骨停半秒，再控制慢放。'
+      ],
+      cams: {
+        iso:   { yaw: 2.55, pitch: 0.32, dist: 2.75, target: [0, 0.84, 0.22] },
+        focus: { yaw: 3.14, pitch: 0.20, dist: 2.45, target: [0, 0.88, 0.05] },
+        top:   { yaw: 3.14, pitch: 1.38, dist: 2.40, target: [0, 0.72, 0.22] },
+        side:  { yaw: 1.57, pitch: 0.14, dist: 2.65, target: [0, 0.82, 0.30] }
+      }
+    },
+    {
+      id: 'seated_wide_row', cat: 'back', name: '坐姿宽距划船', badge: '上背宽度', reused: true,
+      subtitle: '已有模型复用 · 直杠宽把，手肘外展 ~70° 拉向上胸',
+      equip: '坐姿划船机 + 宽把', cue: '手肘斜外打开 ~70°', target: '胸口上方一点',
+      feel: '和窄距正好相反：手肘张开往后拉，酸胀更靠上、靠外（上背与后肩）。',
+      mistake: '手肘掉下来贴身（变成窄距）或耸肩缩脖子。',
+      steps: [
+        '双手比肩宽正握直杠宽把，双脚蹬稳，躯干挺直不后仰。',
+        '拉起时<strong>手肘向斜外方打开（约 70°）</strong>。',
+        '横杠拉向<strong>胸口上方一点</strong>，感受上背与后肩同步收紧。',
+        '顶峰停半秒，慢放回位。'
+      ],
+      cams: {
+        iso:   { yaw: 2.55, pitch: 0.32, dist: 2.75, target: [0, 0.88, 0.22] },
+        focus: { yaw: 3.14, pitch: 0.20, dist: 2.45, target: [0, 0.92, 0.05] },
+        top:   { yaw: 3.14, pitch: 1.38, dist: 2.45, target: [0, 0.78, 0.20] },
+        side:  { yaw: 1.57, pitch: 0.14, dist: 2.65, target: [0, 0.86, 0.30] }
+      }
+    },
+    {
+      id: 'db_row', cat: 'back', name: '哑铃划船', badge: '单边背外侧', reused: true,
+      subtitle: '已有模型复用 · 左膝左手撑凳，肘顶天花板往裤兜拉',
+      equip: '卧推凳 + 5kg 哑铃', cue: '肘顶天花板·贴腿向后', target: '裤兜 / 胯部',
+      feel: '顶峰停半秒，右侧背外侧（腋下后方）发力明显；底端肩膀微坠充分拉伸。',
+      mistake: '手臂酸背没感觉通常是拉太高（拉向胸口）或转身甩重量/弓背。',
+      steps: [
+        '<strong>左膝跪凳、左手撑凳前端、右脚踩地</strong>，背放平像桌子，下巴微收看地面前方。',
+        '右手握 5kg 哑铃自然垂下，底端右肩微下坠充分拉伸。',
+        '想着<strong>把手肘往天花板顶</strong>，哑铃贴大腿弧线走向<strong>裤兜（胯部）</strong>。',
+        '顶峰停半秒慢放，全程躯干不跟着旋转。'
+      ],
+      cams: {
+        iso:   { yaw: -1.10, pitch: 0.28, dist: 2.35, target: [-0.05, 0.74, 0.05] },
+        focus: { yaw:  3.14, pitch: 0.26, dist: 2.15, target: [-0.05, 0.76, -0.05] },
+        top:   { yaw: -1.57, pitch: 1.40, dist: 2.25, target: [-0.05, 0.65, 0.05] },
+        side:  { yaw: -1.57, pitch: 0.10, dist: 2.25, target: [-0.05, 0.72, 0.08] }
+      }
+    },
+
+    // ======================== 肩 (4) ========================
+    {
+      id: 'smith_shoulder_press', cat: 'shoulders', name: '坐姿史密斯推肩', badge: '三角肌前/中束',
+      subtitle: '固定垂直轨道 · 安全高效打造立体肩宽',
+      equip: '史密斯机 + 高靠背凳', cue: '肘微前收·小臂垂直', target: '下巴 → 头顶上方',
+      feel: '肩部前侧与外侧（前中束）稳稳顶起重量，下放至下巴高度保持张力。',
+      mistake: '腰部大幅离开靠垫顶腰借力（变成上斜卧推且伤腰），或手肘完全向两侧展开撞击肩峰。',
+      steps: [
+        '高靠背凳调至约 <strong>80° 近垂直</strong>，背部和腰部稳贴靠垫，杠铃在面部正前方。',
+        '双手略宽于肩正握，手肘放在身体略靠前的<strong>肩胛骨平面（约 30°）</strong>，小臂垂直地面。',
+        '呼气沿垂直轨道推至接近伸直（肘微屈不锁死、不耸肩）。',
+        '吸气慢放至杠铃约与<strong>下巴/嘴唇</strong>齐平，停顿衔接下一次。'
+      ],
+      cams: {
+        iso:   { yaw: 0.78, pitch: 0.26, dist: 2.70, target: [0, 1.06, 0.08] },
+        focus: { yaw: 0.0,  pitch: 0.16, dist: 2.45, target: [0, 1.08, 0.12] },
+        top:   { yaw: 0.0,  pitch: 1.40, dist: 2.45, target: [0, 1.00, 0.08] },
+        side:  { yaw: 1.57, pitch: 0.10, dist: 2.55, target: [0, 1.06, 0.08] }
+      }
+    },
+    {
+      id: 'lateral_raise', cat: 'shoulders', name: '侧平举', badge: '三角肌中束',
+      subtitle: '肩宽核心动作 · 肘部领跑抬至与肩同高',
+      equip: '轻量哑铃', cue: '斜前 20°·抬至肩平', target: '双肘与肩同高',
+      feel: '肩膀正外侧（中束）发酸发胀，不是脖子两侧（斜方肌）发紧。',
+      mistake: '耸肩缩脖子、甩腰借力、或举得高过头顶都会让斜方肌抢功。重量宁轻勿重！',
+      steps: [
+        '双脚与肩同宽站稳，核心收紧，躯干微前倾约 8°，沉肩不耸肩。',
+        '手肘微屈固定，沿身体略靠前约 <strong>20°（肩胛平面）</strong>向两侧打开抬起。',
+        '想着「用肘部往远处甩起」，抬至<strong>哑铃与肩膀同高</strong>即停顿半秒。',
+        '控制慢放回大腿外侧，底端保留一点点角度维持持续张力。'
+      ],
+      cams: {
+        iso:   { yaw: 0.65, pitch: 0.22, dist: 2.55, target: [0, 1.12, 0.05] },
+        focus: { yaw: 0.0,  pitch: 0.12, dist: 2.40, target: [0, 1.14, 0.05] },
+        top:   { yaw: 0.0,  pitch: 1.42, dist: 2.35, target: [0, 1.05, 0.05] },
+        side:  { yaw: 1.57, pitch: 0.10, dist: 2.45, target: [0, 1.12, 0.05] }
+      }
+    },
+    {
+      id: 'face_pull', cat: 'shoulders', name: '面拉', badge: '后束 + 肩袖健康',
+      subtitle: '拉向额头同时外旋 · 改善圆肩驼背神动作',
+      equip: '高位滑轮 + 双头绳索', cue: '拉向额头·双手外旋', target: '耳侧双二头肌姿态',
+      feel: '肩膀正后方（后束）和肩胛外侧酸紧，胸口自然打开。',
+      mistake: '手肘掉低拉向胸口（没有外旋），或身体大幅后仰靠体重往后拽。',
+      steps: [
+        '滑轮调至略高于眼睛位置，安装双头绳索，前后脚站稳微收核心。',
+        '双手握紧绳索两端，先向后退两步拉直绳索。',
+        '呼气将绳索<strong>向额头/眉心方向拉</strong>，同时双手向两侧拉开并<strong>肩外旋</strong>，终点像摆双二头肌姿势（手背朝后过耳）。',
+        '顶峰夹紧后肩停顿半秒，再控制慢放回前方。'
+      ],
+      cams: {
+        iso:   { yaw: 2.45, pitch: 0.24, dist: 2.55, target: [0, 1.24, 0.20] },
+        focus: { yaw: 3.14, pitch: 0.12, dist: 2.25, target: [0, 1.28, 0.05] },
+        top:   { yaw: 3.14, pitch: 1.40, dist: 2.35, target: [0, 1.20, 0.18] },
+        side:  { yaw: 1.57, pitch: 0.10, dist: 2.45, target: [0, 1.24, 0.25] }
+      }
+    },
+    {
+      id: 'reverse_pec_deck', cat: 'shoulders', name: '蝴蝶机反向飞鸟', badge: '三角肌后束孤立',
+      subtitle: '面朝靠垫反坐 · 精准轰炸后肩不借力',
+      equip: '蝴蝶机（调至最前档）', cue: '微屈肘水平向后扫', target: '大臂与肩齐平',
+      feel: '肩膀正后方那一小块孤立灼烧；注意不要刻意猛夹肩胛骨，避免中背抢戏。',
+      mistake: '耸肩把斜方肌顶起、弯曲手肘变成划船、或胸口离开靠垫借力后仰。',
+      steps: [
+        '把蝴蝶机双臂调至最前档，<strong>面向靠垫反坐</strong>，胸口稳稳贴住前垫。',
+        '双手前伸握住把手（对握或正握均可），沉肩微屈肘约 160°。',
+        '呼气双臂在肩膀高度沿水平大弧线<strong>向外向后扫</strong>，直至大臂约与身体平面齐平。',
+        '顶峰感受后肩收紧停半秒，控制慢放回前方。'
+      ],
+      cams: {
+        iso:   { yaw: 2.48, pitch: 0.28, dist: 2.45, target: [0, 0.94, 0.10] },
+        focus: { yaw: 3.14, pitch: 0.16, dist: 2.25, target: [0, 0.96, 0.05] },
+        top:   { yaw: 3.14, pitch: 1.42, dist: 2.25, target: [0, 0.85, 0.12] },
+        side:  { yaw: 1.57, pitch: 0.12, dist: 2.40, target: [0, 0.94, 0.12] }
+      }
+    },
+
+    // ======================== 手臂 (3) ========================
+    {
+      id: 'triceps_pushdown', cat: 'arms', name: '三头下压', badge: '肱三头肌',
+      subtitle: '大臂锁死贴肋骨 · 纯小臂铰链下压',
+      equip: '高位滑轮 + 直杆/绳索', cue: '大臂绝对不动', target: '压至手臂完全伸直',
+      feel: '大臂后侧（拜拜肉位置）强烈收缩绷紧，肩膀和腰背完全不晃动。',
+      mistake: '大臂跟着前后摆动、手肘外翻，或者整个人压低胸口用体重往下压。',
+      steps: [
+        '面向高位滑轮站稳，身体微前倾约 10°，双手握杆约与肩同宽。',
+        '<strong>双肘紧紧夹在身体两侧肋骨旁</strong>，把大臂像钉子一样锁死。',
+        '呼气只动小臂，将横杆沿弧线向下压至<strong>手臂完全伸直</strong>，顶峰挤压三头停半秒。',
+        '吸气慢放回小臂略高于水平面（大臂依旧纹丝不动）。'
+      ],
+      cams: {
+        iso:   { yaw: 1.05, pitch: 0.20, dist: 2.40, target: [0, 1.12, 0.15] },
+        focus: { yaw: 2.55, pitch: 0.16, dist: 2.25, target: [0, 1.14, 0.10] },
+        top:   { yaw: 0.0,  pitch: 1.38, dist: 2.25, target: [0, 1.05, 0.15] },
+        side:  { yaw: 1.57, pitch: 0.08, dist: 2.30, target: [0, 1.12, 0.18] }
+      }
+    },
+    {
+      id: 'db_bicep_curl', cat: 'arms', name: '哑铃二头弯举', badge: '肱二头肌',
+      subtitle: '掌心朝前正握 · 锁肘纯弯举泵感拉满',
+      equip: '哑铃一对', cue: '双肘贴身不前冲', target: '弯举至肩前',
+      feel: '大臂正前方（二头肌）像鼓起小球一样收紧，小臂慢放到底时有清晰拉长感。',
+      mistake: '借腰后仰甩哑铃、手肘大幅往前顶起（变成前肩借力）。',
+      steps: [
+        '站直核心收紧，双手握哑铃垂于体侧，<strong>掌心朝前（旋后握法）</strong>。',
+        '把双肘固定在身体两侧微偏前，全程不要大幅前后甩动。',
+        '呼气收缩二头肌将哑铃沿圆弧弯举至肩前，顶峰挤压停顿半秒。',
+        '吸气用 2~3 秒控制慢放回大腿前侧，不要自由落体甩下去。'
+      ],
+      cams: {
+        iso:   { yaw: 0.85, pitch: 0.18, dist: 2.35, target: [0, 1.12, 0.05] },
+        focus: { yaw: 0.0,  pitch: 0.10, dist: 2.20, target: [0, 1.14, 0.05] },
+        top:   { yaw: 0.0,  pitch: 1.38, dist: 2.20, target: [0, 1.05, 0.05] },
+        side:  { yaw: 1.57, pitch: 0.08, dist: 2.25, target: [0, 1.12, 0.05] }
+      }
+    },
+    {
+      id: 'hammer_curl', cat: 'arms', name: '锤式弯举', badge: '肱肌 + 前臂外侧',
+      subtitle: '掌心相对对握 · 增加手臂侧面厚度与立体感',
+      equip: '哑铃一对', cue: '大拇指朝上对握', target: '垂直纵向弯举',
+      feel: '除了二头肌，大臂外侧深层（肱肌）和前臂上外侧同步充血发胀。',
+      mistake: '手腕左右晃动翻掌、借腰甩动、或双肘往外打开。注意哑铃全程像锤子一样前后纵置！',
+      steps: [
+        '站姿挺胸收腹，双手握哑铃<strong>掌心相对（大拇指朝前/朝上）</strong>，哑铃呈前后纵向。',
+        '双肘锁在身体两侧不动，保持手腕中立不勾腕。',
+        '呼气保持对握姿态垂直弯举至肩前，顶峰停半秒挤压大臂外侧与前臂。',
+        '吸气慢放回原位，全程控制不借惯性。'
+      ],
+      cams: {
+        iso:   { yaw: 0.92, pitch: 0.18, dist: 2.35, target: [0, 1.12, 0.05] },
+        focus: { yaw: 0.0,  pitch: 0.10, dist: 2.20, target: [0, 1.14, 0.05] },
+        top:   { yaw: 0.0,  pitch: 1.38, dist: 2.20, target: [0, 1.05, 0.05] },
+        side:  { yaw: 1.57, pitch: 0.08, dist: 2.25, target: [0, 1.12, 0.05] }
+      }
+    },
+
+    // ======================== 腿 (5) ========================
+    {
+      id: 'squat', cat: 'legs', name: '深蹲', badge: '股四头肌 + 臀大肌',
+      subtitle: '下肢之王 · 膝盖对准脚尖，核心稳如柱',
+      equip: '杠铃 / 自重', cue: '屈髋屈膝同步下蹲', target: '大腿平行于地面',
+      feel: '下蹲时臀部与大腿前侧一起吃力，起身时脚掌全脚踩实像把地面蹬穿。',
+      mistake: '最危险的两个错误：<strong>膝盖向内扣</strong> + <strong>下背弓起弯腰 / 脚后跟离地</strong>！切到错误对比看清楚。',
+      steps: [
+        '双脚略宽于肩站稳，脚尖微向外展约 15°，杠铃稳架上背斜方肌处，吸气收紧核心。',
+        '屈髋（屁股微向后坐）与屈膝同步进行，<strong>膝盖始终顺着脚尖方向</strong>打开。',
+        '下蹲至<strong>大腿与地面平行</strong>（绿色深度参考线），背部保持笔直中立、脚跟紧贴地面。',
+        '呼气全脚掌发力蹬地直立，顶峰夹臀不刻意顶腰。'
+      ],
+      cams: {
+        iso:   { yaw: 0.88, pitch: 0.22, dist: 2.65, target: [0, 0.88, 0.0] },
+        focus: { yaw: 0.0,  pitch: 0.14, dist: 2.45, target: [0, 0.88, 0.0] },
+        top:   { yaw: 0.0,  pitch: 1.40, dist: 2.45, target: [0, 0.75, 0.0] },
+        side:  { yaw: 1.57, pitch: 0.08, dist: 2.55, target: [0, 0.86, 0.0] }
+      }
+    },
+    {
+      id: 'leg_extension', cat: 'legs', name: '腿屈伸', badge: '股四头肌孤立',
+      subtitle: '坐姿固定器械 · 极致雕刻大腿前侧线条',
+      equip: '坐姿腿屈伸机', cue: '膝轴对齐器械转轴', target: '踢直停顿 0.5 秒',
+      feel: '大腿正前侧（股四头肌）在踢直瞬间像一块铁板一样绷紧酸胀。',
+      mistake: '重量太大导致屁股抬离坐垫、上半身猛往后甩借力踢腿。双手抓紧两侧把手锁死臀部！',
+      steps: [
+        '调整靠背使<strong>膝关节正好对齐器械旋转轴心</strong>，海绵滚筒压在脚踝正上方。',
+        '双手牢牢握紧座椅两侧把手，臀部和腰背死死贴住椅面。',
+        '呼气平稳发力伸直双膝至接近水平（不猛甩），顶峰停顿半秒用力收紧大腿前侧。',
+        '吸气用 2~3 秒控制慢放回约 90°。'
+      ],
+      cams: {
+        iso:   { yaw: 1.05, pitch: 0.24, dist: 2.45, target: [0, 0.72, 0.10] },
+        focus: { yaw: 0.0,  pitch: 0.22, dist: 2.25, target: [0, 0.72, 0.18] },
+        top:   { yaw: 0.0,  pitch: 1.38, dist: 2.30, target: [0, 0.65, 0.12] },
+        side:  { yaw: 1.57, pitch: 0.08, dist: 2.35, target: [0, 0.70, 0.14] }
+      }
+    },
+    {
+      id: 'leg_curl', cat: 'legs', name: '腿弯举', badge: '腘绳肌（大腿后侧）',
+      subtitle: '俯卧弯举器械 · 锁死骨盆精准练大腿后侧',
+      equip: '俯卧腿弯举机', cue: '髋部死压垫面不翘', target: '脚跟勾向臀部',
+      feel: '大腿正后侧（腘绳肌）在勾起顶峰强烈收缩发酸，下腰完全没有压迫感。',
+      mistake: '一勾腿就<strong>撅屁股借力</strong>（骨盆离开垫面），力全跑去下腰！一定要把髋部向下压实垫子。',
+      steps: [
+        '俯卧于垫面，膝盖略超出垫沿对齐器械转轴，滚筒压在跟腱上方，双手握紧前方把手。',
+        '全程有意识将<strong>髋部/骨盆向下压紧垫面</strong>（绿色下压指示箭头）。',
+        '呼气发力将脚跟沿弧线勾向臀部，顶峰停顿半秒挤压大腿后侧。',
+        '吸气控制慢放回接近伸直，底端保留微屈不猛砸配重。'
+      ],
+      cams: {
+        iso:   { yaw: 1.08, pitch: 0.24, dist: 2.45, target: [0, 0.64, -0.05] },
+        focus: { yaw: 3.14, pitch: 0.26, dist: 2.25, target: [0, 0.64, -0.15] },
+        top:   { yaw: 1.57, pitch: 1.40, dist: 2.35, target: [0, 0.56, -0.05] },
+        side:  { yaw: 1.57, pitch: 0.08, dist: 2.35, target: [0, 0.64, -0.05] }
+      }
+    },
+    {
+      id: 'glute_bridge', cat: 'legs', name: '臀桥', badge: '臀大肌核心激活',
+      subtitle: '仰卧顶髋成斜桥 · 零腰压高效塑臀',
+      equip: '瑜伽垫（可加杠铃/哑铃）', cue: '脚跟蹬地·收肋夹臀', target: '肩-髋-膝成一直线',
+      feel: '顶到最高点时臀部两瓣狠狠向中间夹紧，下腰轻松无酸痛。',
+      mistake: '顶得太高导致<strong>肋骨外翻、下腰反弓（顶腰）</strong>！顶到「肩-髋-膝」成一直线即刻停住夹臀。',
+      steps: [
+        '仰卧垫上，屈膝约 90°，双脚与肩同宽踩稳，双臂自然平放体侧稳定身体。',
+        '呼气<strong>脚跟发力蹬地</strong>，夹紧臀部向上顶髋，同时微收肋骨避免腰部反弓。',
+        '顶至<strong>肩 → 髋 → 膝盖形成笔直斜线</strong>（绿色参考线），顶峰用力夹臀停半秒。',
+        '吸气有控制地逐节慢放，臀部轻触地面即开启下一次。'
+      ],
+      cams: {
+        iso:   { yaw: 1.05, pitch: 0.28, dist: 2.25, target: [0, 0.28, 0.06] },
+        focus: { yaw: 0.0,  pitch: 0.34, dist: 2.05, target: [0, 0.28, 0.12] },
+        top:   { yaw: 1.57, pitch: 1.42, dist: 2.15, target: [0, 0.20, 0.06] },
+        side:  { yaw: 1.57, pitch: 0.08, dist: 2.10, target: [0, 0.28, 0.06] }
+      }
+    },
+    {
+      id: 'standing_calf_raise', cat: 'legs', name: '站姿提踵', badge: '小腿腓肠肌',
+      subtitle: '垫高前脚掌 · 完整全程拉伸与顶峰踮脚',
+      equip: '提踵垫块 + 扶手', cue: '伸直膝·全幅度慢起慢落', target: '脚跟沉底 → 踮至最高',
+      feel: '脚跟下沉到底时小腿肚强烈拉伸，踮到最高点停半秒时小腿后侧酸胀充血。',
+      mistake: '膝盖一弯一伸像弹簧一样快速半程弹跳（靠跟腱弹性借力，小腿根本没练到）。',
+      steps: [
+        '前脚掌稳踩垫块前缘，<strong>脚跟完全悬空</strong>，双手轻扶前方栏杆保持平衡。',
+        '双膝保持伸直（微松不锁死），下放至<strong>脚跟低于垫面</strong>充分拉伸小腿。',
+        '呼气大脚趾球发力垂直向上踮到最高点，顶峰停顿 <strong>0.5~1 秒</strong>狠挤小腿。',
+        '吸气慢放 2~3 秒沉回最低点，杜绝靠惯性弹跳。'
+      ],
+      cams: {
+        iso:   { yaw: 2.35, pitch: 0.22, dist: 2.45, target: [0, 0.78, 0.04] },
+        focus: { yaw: 3.14, pitch: 0.14, dist: 2.25, target: [0, 0.68, 0.0] },
+        top:   { yaw: 3.14, pitch: 1.38, dist: 2.35, target: [0, 0.75, 0.04] },
+        side:  { yaw: 1.57, pitch: 0.08, dist: 2.35, target: [0, 0.78, 0.04] }
+      }
+    }
+  ];
+
+  const EX_MAP = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
+
+  // =========================================================================
+  // 2. LINEAR ALGEBRA & 2-BONE ANALYTIC IK
+  // =========================================================================
+  const add = (a, b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]];
+  const sub = (a, b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]];
+  const scale = (a, s) => [a[0]*s, a[1]*s, a[2]*s];
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const len = (a) => Math.hypot(a[0], a[1], a[2]);
+  const norm = (a) => { const l = len(a) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const lerp3 = (a, b, t) => [lerp(a[0],b[0],t), lerp(a[1],b[1],t), lerp(a[2],b[2],t)];
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  const smoothstep = (t) => { const x = clamp(t, 0, 1); return x * x * (3 - 2 * x); };
+
+  function solveIK(root, target, L1, L2, poleDir) {
+    const dv = sub(target, root);
+    let d = len(dv);
+    const u = d > 1e-5 ? scale(dv, 1 / d) : [0, -1, 0];
+    d = clamp(d, Math.abs(L1 - L2) + 0.008, L1 + L2 - 0.008);
+    const a = (L1*L1 - L2*L2 + d*d) / (2 * d);
+    const h = Math.sqrt(Math.max(0, L1*L1 - a*a));
+    let p = sub(poleDir, scale(u, dot(poleDir, u)));
+    if (len(p) < 1e-4) p = cross(u, Math.abs(u[1]) < 0.9 ? [0,1,0] : [1,0,0]);
+    const v = norm(p);
+    return { joint: add(add(root, scale(u, a)), scale(v, h)), end: add(root, scale(u, d)) };
+  }
+
+  function mat4Mul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++)
+      for (let r = 0; r < 4; r++)
+        out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return out;
+  }
+  function mat4Perspective(fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function mat4LookAt(eye, target, up) {
+    const z = norm(sub(eye, target)), x = norm(cross(up, z)), y = cross(z, x);
+    return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
+  }
+  function mat4TRS(pos, rx, ry, rz, sx, sy, sz) {
+    const cx=Math.cos(rx), sxr=Math.sin(rx), cy=Math.cos(ry), syr=Math.sin(ry), cz=Math.cos(rz), szr=Math.sin(rz);
+    const m00=cy*cz, m01=cz*sxr*syr-cx*szr, m02=cx*cz*syr+sxr*szr;
+    const m10=cy*szr, m11=cx*cz+sxr*syr*szr, m12=cx*syr*szr-cz*sxr;
+    const m20=-syr, m21=cy*sxr, m22=cx*cy;
+    return new Float32Array([m00*sx,m10*sx,m20*sx,0, m01*sy,m11*sy,m21*sy,0, m02*sz,m12*sz,m22*sz,0, pos[0],pos[1],pos[2],1]);
+  }
+  function mat4FromSegment(a, b, rX, rZ) {
+    const dv = sub(b, a), L = len(dv);
+    if (L < 1e-5) return mat4TRS(a, 0,0,0, rX, 0.001, rZ);
+    const y = scale(dv, 1 / L);
+    const ref = Math.abs(y[1]) < 0.92 ? [0,1,0] : [1,0,0];
+    const x = norm(cross(ref, y)), z = cross(x, y), mid = lerp3(a, b, 0.5);
+    return new Float32Array([x[0]*rX,x[1]*rX,x[2]*rX,0, y[0]*L,y[1]*L,y[2]*L,0, z[0]*rZ,z[1]*rZ,z[2]*rZ,0, mid[0],mid[1],mid[2],1]);
+  }
+  function mat4Basis(pos, xA, yA, zA, sx, sy, sz) {
+    return new Float32Array([xA[0]*sx,xA[1]*sx,xA[2]*sx,0, yA[0]*sy,yA[1]*sy,yA[2]*sy,0, zA[0]*sz,zA[1]*sz,zA[2]*sz,0, pos[0],pos[1],pos[2],1]);
+  }
+  function mat3NormalFromMat4(m) {
+    const a00=m[0],a01=m[1],a02=m[2], a10=m[4],a11=m[5],a12=m[6], a20=m[8],a21=m[9],a22=m[10];
+    const b01=a22*a11-a12*a21, b11=-a22*a10+a12*a20, b21=a21*a10-a11*a20;
+    let det = a00*b01 + a01*b11 + a02*b21;
+    if (Math.abs(det) < 1e-8) return new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+    det = 1 / det;
+    return new Float32Array([
+      b01*det, (-a22*a01+a02*a21)*det, (a12*a01-a02*a11)*det,
+      b11*det, (a22*a00-a02*a20)*det,  (-a12*a00+a02*a10)*det,
+      b21*det, (-a21*a00+a01*a20)*det, (a11*a00-a01*a10)*det
+    ]);
+  }
+
+  // =========================================================================
+  // 3. WEBGL1 STUDIO ENGINE (ZERO EXTERNAL DEPENDENCIES)
+  // =========================================================================
+  const canvas = document.getElementById('glCanvas');
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) {
+    document.getElementById('viewportWrap').innerHTML =
+      '<div class="p-6 text-sm text-[var(--error)]">当前浏览器不支持 WebGL。</div>';
+    return;
+  }
+
+  const VS_MESH = `
+    attribute vec3 aPos; attribute vec3 aNorm;
+    uniform mat4 uMVP; uniform mat4 uModel; uniform mat3 uNormalMat;
+    varying vec3 vNormal; varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vNormal = normalize(uNormalMat * aNorm);
+      gl_Position = uMVP * vec4(aPos, 1.0);
+    }
+  `;
+  const FS_MESH = `
+    precision mediump float;
+    varying vec3 vNormal; varying vec3 vWorldPos;
+    uniform vec3 uColor; uniform vec3 uEmissive; uniform float uSpec; uniform float uAlpha;
+    uniform vec3 uCamPos; uniform float uIsLightTheme;
+    void main() {
+      vec3 N = normalize(vNormal);
+      vec3 V = normalize(uCamPos - vWorldPos);
+      vec3 L1 = normalize(vec3(0.55, 0.90, 0.55));
+      vec3 L2 = normalize(vec3(-0.75, 0.45, -0.45));
+      vec3 L3 = normalize(vec3(0.0, -1.0, 0.2));
+      float d1 = max(dot(N, L1), 0.0);
+      float d2 = max(dot(N, L2), 0.0);
+      float bnc = max(dot(N, L3), 0.0) * 0.16;
+      float sp1 = pow(max(dot(N, normalize(L1 + V)), 0.0), 32.0) * uSpec;
+      float rim = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+      vec3 amb = mix(vec3(0.24, 0.26, 0.31), vec3(0.38, 0.40, 0.44), uIsLightTheme);
+      vec3 col = uColor * (amb + vec3(0.86, 0.84, 0.80)*d1 + vec3(0.32, 0.40, 0.52)*d2 + vec3(0.55, 0.55, 0.6)*bnc);
+      col += vec3(1.0, 0.98, 0.95) * sp1;
+      col += mix(vec3(0.18, 0.24, 0.34), vec3(0.10, 0.14, 0.22), uIsLightTheme) * rim;
+      col += uEmissive * (0.78 + 0.42 * rim);
+      gl_FragColor = vec4(col, uAlpha);
+    }
+  `;
+  const VS_LINE = `attribute vec3 aPos; uniform mat4 uMVP; void main() { gl_Position = uMVP * vec4(aPos, 1.0); }`;
+  const FS_LINE = `precision mediump float; uniform vec4 uColor; void main() { gl_FragColor = uColor; }`;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s;
+  }
+  function createProgram(vs, fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p); return p;
+  }
+  const meshProg = createProgram(VS_MESH, FS_MESH);
+  const meshLoc = {
+    aPos: gl.getAttribLocation(meshProg, 'aPos'), aNorm: gl.getAttribLocation(meshProg, 'aNorm'),
+    uMVP: gl.getUniformLocation(meshProg, 'uMVP'), uModel: gl.getUniformLocation(meshProg, 'uModel'),
+    uNormalMat: gl.getUniformLocation(meshProg, 'uNormalMat'), uColor: gl.getUniformLocation(meshProg, 'uColor'),
+    uEmissive: gl.getUniformLocation(meshProg, 'uEmissive'), uSpec: gl.getUniformLocation(meshProg, 'uSpec'),
+    uAlpha: gl.getUniformLocation(meshProg, 'uAlpha'), uCamPos: gl.getUniformLocation(meshProg, 'uCamPos'),
+    uIsLightTheme: gl.getUniformLocation(meshProg, 'uIsLightTheme')
+  };
+  const lineProg = createProgram(VS_LINE, FS_LINE);
+  const lineLoc = {
+    aPos: gl.getAttribLocation(lineProg, 'aPos'),
+    uMVP: gl.getUniformLocation(lineProg, 'uMVP'),
+    uColor: gl.getUniformLocation(lineProg, 'uColor')
+  };
+
+  function uploadMesh(pos, nrm, idx) {
+    const pb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+    const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(nrm), gl.STATIC_DRAW);
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+    return { posBuf: pb, normBuf: nb, idxBuf: ib, count: idx.length };
+  }
+  function buildSphere(lat = 14, lon = 20) {
+    const p=[], n=[], idx=[];
+    for (let y=0; y<=lat; y++) {
+      const phi = (y/lat)*Math.PI;
+      for (let x=0; x<=lon; x++) {
+        const th = (x/lon)*Math.PI*2;
+        const nx=Math.sin(phi)*Math.cos(th), ny=Math.cos(phi), nz=Math.sin(phi)*Math.sin(th);
+        p.push(nx,ny,nz); n.push(nx,ny,nz);
+      }
+    }
+    for (let y=0; y<lat; y++) for (let x=0; x<lon; x++) {
+      const a=y*(lon+1)+x, b=a+lon+1; idx.push(a,b,a+1, b,b+1,a+1);
+    }
+    return uploadMesh(p, n, idx);
+  }
+  function buildCylinder(seg = 18, topS = 1.0, botS = 1.0) {
+    const p=[], n=[], idx=[];
+    for (let i=0; i<=seg; i++) {
+      const a=(i/seg)*Math.PI*2, c=Math.cos(a), s=Math.sin(a);
+      p.push(c*topS, 0.5, s*topS); n.push(c,0,s);
+      p.push(c*botS,-0.5, s*botS); n.push(c,0,s);
+    }
+    for (let i=0; i<seg; i++) { const k=i*2; idx.push(k,k+1,k+2, k+1,k+3,k+2); }
+    const tc=p.length/3; p.push(0,0.5,0); n.push(0,1,0);
+    for (let i=0; i<=seg; i++) { const a=(i/seg)*Math.PI*2; p.push(Math.cos(a)*topS,0.5,Math.sin(a)*topS); n.push(0,1,0); }
+    for (let i=0; i<seg; i++) idx.push(tc, tc+2+i, tc+1+i);
+    const bc=p.length/3; p.push(0,-0.5,0); n.push(0,-1,0);
+    for (let i=0; i<=seg; i++) { const a=(i/seg)*Math.PI*2; p.push(Math.cos(a)*botS,-0.5,Math.sin(a)*botS); n.push(0,-1,0); }
+    for (let i=0; i<seg; i++) idx.push(bc, bc+1+i, bc+2+i);
+    return uploadMesh(p, n, idx);
+  }
+  function buildBox() {
+    const faces=[
+      {n:[0,0,1],v:[[-.5,-.5,.5],[.5,-.5,.5],[.5,.5,.5],[-.5,.5,.5]]},
+      {n:[0,0,-1],v:[[.5,-.5,-.5],[-.5,-.5,-.5],[-.5,.5,-.5],[.5,.5,-.5]]},
+      {n:[0,1,0],v:[[-.5,.5,.5],[.5,.5,.5],[.5,.5,-.5],[-.5,.5,-.5]]},
+      {n:[0,-1,0],v:[[-.5,-.5,-.5],[.5,-.5,-.5],[.5,-.5,.5],[-.5,-.5,.5]]},
+      {n:[1,0,0],v:[[.5,-.5,.5],[.5,-.5,-.5],[.5,.5,-.5],[.5,.5,.5]]},
+      {n:[-1,0,0],v:[[-.5,-.5,-.5],[-.5,-.5,.5],[-.5,.5,.5],[-.5,.5,-.5]]}
+    ];
+    const p=[], n=[], idx=[];
+    faces.forEach((f,fi)=>{ f.v.forEach(v=>{p.push(...v);n.push(...f.n);}); const b=fi*4; idx.push(b,b+1,b+2,b,b+2,b+3); });
+    return uploadMesh(p, n, idx);
+  }
+  function buildCone(seg = 16) {
+    const p=[], n=[], idx=[];
+    for (let i=0; i<=seg; i++) {
+      const a=(i/seg)*Math.PI*2, c=Math.cos(a), s=Math.sin(a), nn=norm([c,0.45,s]);
+      p.push(0,0.5,0); n.push(...nn); p.push(c,-0.5,s); n.push(...nn);
+    }
+    for (let i=0; i<seg; i++) { const k=i*2; idx.push(k,k+1,k+3); }
+    return uploadMesh(p, n, idx);
+  }
+  const GEO = {
+    sphere: buildSphere(), cyl: buildCylinder(18,1,1),
+    taperLimb: buildCylinder(16,0.80,1.08), box: buildBox(), cone: buildCone()
+  };
+  const GRID = (() => {
+    const v=[];
+    for (let i=-3.0; i<=3.001; i+=0.30) { v.push(i,0.001,-3.0, i,0.001,3.0, -3.0,0.001,i, 3.0,0.001,i); }
+    const buf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+    return { buf, count: v.length/3 };
+  })();
+
+  // =========================================================================
+  // 4. PALETTE & PRIMITIVE DRAWING HELPERS
+  // =========================================================================
+  const PAL = {
+    body:      [0.74, 0.77, 0.82],
+    bodyDark:  [0.42, 0.46, 0.53],
+    shorts:    [0.24, 0.28, 0.35],
+    shoe:      [0.18, 0.20, 0.24],
+    visor:     [0.22, 0.36, 0.52],
+    steel:     [0.32, 0.35, 0.40],
+    chrome:    [0.78, 0.82, 0.88],
+    pad:       [0.16, 0.18, 0.22],
+    mat:       [0.19, 0.24, 0.30],
+    rubber:    [0.13, 0.14, 0.16],
+    cable:     [0.58, 0.62, 0.68],
+    // Target Muscle Colors
+    chest:     [0.95, 0.26, 0.26],
+    latTeal:   [0.08, 0.76, 0.68],
+    midBack:   [0.95, 0.26, 0.26],
+    shoulder:  [0.98, 0.48, 0.12],
+    armPurple: [0.66, 0.33, 0.96],
+    quadGreen: [0.08, 0.76, 0.48],
+    postPink:  [0.94, 0.24, 0.54],
+    wrongGlow: [0.96, 0.72, 0.08],
+    // Guides
+    guideCyan: [0.16, 0.78, 0.95],
+    guideGreen:[0.22, 0.82, 0.48],
+    guideRed:  [0.95, 0.32, 0.32]
+  };
+
+  let drawList = [];
+  const pushMesh = (geo, modelMat, color, emissive=[0,0,0], spec=0.25, alpha=1.0) => drawList.push({ geo, modelMat, color, emissive, spec, alpha });
+  const pushSphere = (pos, rx, ry, rz, color, em=[0,0,0], spec=0.22, alpha=1.0) => pushMesh(GEO.sphere, mat4TRS(pos,0,0,0,rx,ry,rz), color, em, spec, alpha);
+  const pushRod = (a, b, r, color, em=[0,0,0], spec=0.65, alpha=1.0) => pushMesh(GEO.cyl, mat4FromSegment(a,b,r,r), color, em, spec, alpha);
+  const pushBox = (pos, sx, sy, sz, color, rx=0, ry=0, rz=0, spec=0.25, em=[0,0,0], alpha=1.0) => pushMesh(GEO.box, mat4TRS(pos,rx,ry,rz,sx,sy,sz), color, em, spec, alpha);
+  function pushLimb(a, b, r, color, em=[0,0,0], spec=0.2) {
+    pushMesh(GEO.taperLimb, mat4FromSegment(a, b, r, r), color, em, spec, 1.0);
+    pushSphere(a, r*1.02, r*1.02, r*1.02, color, em, spec);
+    pushSphere(b, r*0.88, r*0.88, r*0.88, color, em, spec);
+  }
+  function pushArrow(from, to, color, r=0.011) {
+    const dv = sub(to, from), L = len(dv);
+    if (L < 0.025) return;
+    const dir = scale(dv, 1/L), headLen = Math.min(0.075, L*0.42), shaftEnd = sub(to, scale(dir, headLen));
+    pushRod(from, shaftEnd, r, color, scale(color, 0.55), 0.1, 0.95);
+    pushMesh(GEO.cone, mat4FromSegment(shaftEnd, to, r*2.4, r*2.4), color, scale(color, 0.65), 0.1, 0.95);
+  }
+  function pushArc(pts, color, r=0.006) {
+    for (let i=1; i<pts.length; i++) pushRod(pts[i-1], pts[i], r, color, scale(color, 0.55), 0.1, 0.88);
+  }
+  function pushShadow(x, z, rx, rz) {
+    const c = state.isLight ? [0.55,0.58,0.64] : [0.04,0.05,0.08];
+    pushMesh(GEO.cyl, mat4TRS([x,0.003,z],0,0,0,rx,0.002,rz), c, [0,0,0], 0, 0.35);
+  }
+  function pushDumbbell(center, axis, accentColor=[0.85,0.22,0.24]) {
+    const ax = norm(axis);
+    pushRod(sub(center, scale(ax, 0.12)), add(center, scale(ax, 0.12)), 0.015, PAL.chrome, [0,0,0], 0.85);
+    pushRod(add(center, scale(ax, 0.075)), add(center, scale(ax, 0.125)), 0.062, PAL.rubber, [0,0,0], 0.35);
+    pushRod(sub(center, scale(ax, 0.125)), sub(center, scale(ax, 0.075)), 0.062, PAL.rubber, [0,0,0], 0.35);
+    pushRod(add(center, scale(ax, 0.125)), add(center, scale(ax, 0.132)), 0.032, accentColor, scale(accentColor, 0.25), 0.4);
+    pushRod(sub(center, scale(ax, 0.132)), sub(center, scale(ax, 0.125)), 0.032, accentColor, scale(accentColor, 0.25), 0.4);
+  }
+  function pushBarbell(center, halfLen=0.84, plateR=0.175) {
+    pushRod([center[0]-halfLen, center[1], center[2]], [center[0]+halfLen, center[1], center[2]], 0.016, PAL.chrome, [0,0,0], 0.88);
+    pushRod([center[0]-halfLen+0.07, center[1], center[2]], [center[0]-halfLen+0.13, center[1], center[2]], plateR, PAL.rubber, [0,0,0], 0.35);
+    pushRod([center[0]+halfLen-0.13, center[1], center[2]], [center[0]+halfLen-0.07, center[1], center[2]], plateR, PAL.rubber, [0,0,0], 0.35);
+    pushRod([center[0]-halfLen+0.06, center[1], center[2]], [center[0]-halfLen+0.07, center[1], center[2]], plateR*0.65, [0.85,0.22,0.24], [0.15,0,0], 0.4);
+    pushRod([center[0]+halfLen-0.07, center[1], center[2]], [center[0]+halfLen-0.06, center[1], center[2]], plateR*0.65, [0.85,0.22,0.24], [0.15,0,0], 0.4);
+  }
+  function pushSmithFrame(zRail=0.18) {
+    pushBox([ 0.68, 1.05, zRail], 0.06, 2.10, 0.06, PAL.steel, 0,0,0, 0.5);
+    pushBox([-0.68, 1.05, zRail], 0.06, 2.10, 0.06, PAL.steel, 0,0,0, 0.5);
+    pushRod([ 0.61, 0.06, zRail], [ 0.61, 2.04, zRail], 0.014, PAL.chrome, [0,0,0], 0.85);
+    pushRod([-0.61, 0.06, zRail], [-0.61, 2.04, zRail], 0.014, PAL.chrome, [0,0,0], 0.85);
+    pushBox([0, 2.08, zRail], 1.44, 0.07, 0.08, PAL.steel, 0,0,0, 0.5);
+    pushBox([ 0.68, 0.03, zRail-0.12], 0.08, 0.06, 1.15, PAL.steel, 0,0,0, 0.5);
+    pushBox([-0.68, 0.03, zRail-0.12], 0.08, 0.06, 1.15, PAL.steel, 0,0,0, 0.5);
+  }
+
+  // Generic articulated humanoid renderer from joint pose + optional limb colors/glows
+  function drawHumanoid(pose, opts = {}) {
+    const {
+      pelvis, chest, head, gazeDir = [0, 0, 1],
+      shL, elL, hdL, shR, elR, hdR,
+      hipL, knL, ftL, hipR, knR, ftR
+    } = pose;
+    const spineY = norm(sub(chest, pelvis));
+    const sideX = norm(sub(shL, shR));
+    const fwdZ = norm(cross(sideX, spineY));
+    const waistC = lerp3(pelvis, chest, 0.36);
+    const ribC = lerp3(pelvis, chest, 0.76);
+    const neckTop = lerp3(chest, head, 0.55);
+
+    pushSphere(pelvis, 0.15, 0.105, 0.12, PAL.shorts, [0,0,0], 0.15);
+    pushMesh(GEO.sphere, mat4Basis(waistC, sideX, spineY, fwdZ, 0.135, 0.145, 0.105), PAL.body, opts.waistEm || [0,0,0], 0.18);
+    pushMesh(GEO.sphere, mat4Basis(ribC,   sideX, spineY, fwdZ, 0.172, 0.182, 0.122), PAL.body, [0,0,0], 0.20);
+    pushLimb(chest, neckTop, 0.050, PAL.body);
+    pushSphere(head, 0.095, 0.108, 0.105, PAL.body, [0,0,0], 0.22);
+    // Visor indicating gaze direction
+    const g = norm(gazeDir);
+    const gx = norm(cross(spineY, g).every(v=>Math.abs(v)<1e-3) ? [1,0,0] : cross(spineY, g));
+    const gy = norm(cross(g, gx));
+    pushMesh(GEO.box, mat4Basis(add(head, scale(g, 0.085)), gx, gy, g, 0.11, 0.036, 0.042), PAL.visor, [0,0,0], 0.55);
+
+    const aCol = opts.armCol || PAL.body;
+    const aEm = opts.armEm || [0,0,0];
+    pushLimb(shL, elL, 0.046, opts.armColL || aCol, opts.armEmL || aEm);
+    pushLimb(elL, hdL, 0.038, opts.armColL || aCol, opts.armEmL || aEm);
+    pushSphere(hdL, 0.040, 0.040, 0.040, PAL.bodyDark);
+    pushLimb(shR, elR, 0.046, opts.armColR || aCol, opts.armEmR || aEm);
+    pushLimb(elR, hdR, 0.038, opts.armColR || aCol, opts.armEmR || aEm);
+    pushSphere(hdR, 0.040, 0.040, 0.040, PAL.bodyDark);
+
+    pushLimb(hipL, knL, 0.072, PAL.shorts);
+    pushLimb(knL, ftL, 0.050, PAL.body);
+    pushSphere(ftL, 0.052, 0.042, 0.095, PAL.shoe);
+    pushLimb(hipR, knR, 0.072, PAL.shorts);
+    pushLimb(knR, ftR, 0.050, PAL.body);
+    pushSphere(ftR, 0.052, 0.042, 0.095, PAL.shoe);
+    return { sideX, spineY, fwdZ, waistC, ribC };
+  }
+
+  // =========================================================================
+  // 5. ALL 22 EXERCISE 3D SCENE BUILDERS (19 NEW + 3 REUSED BACK ROWS)
+  // =========================================================================
+  function buildScene(exId, rep, wrong) {
+    const { p, bottomStretch } = rep;
+    const M = state.showMuscles;
+    const G = state.showGuides;
+    const wEm = scale(PAL.wrongGlow, 0.35 + 0.58 * p);
+    const activeGlow = (col, mult = 1.0) => scale(col, (0.20 + 0.78 * p) * mult);
+
+    switch (exId) {
+      // -------------------- 1. 跪姿俯卧撑 --------------------
+      case 'kneeling_pushup': {
+        pushShadow(0, 0.05, 0.45, 0.75);
+        pushBox([0, 0.01, 0.0], 0.76, 0.02, 1.65, PAL.mat, 0,0,0, 0.12);
+        const kz = -0.35, ky = 0.06;
+        const ang = lerp(0.18, 0.58, p);
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const sag = wrong ? -0.13 : 0;
+        const pelvis = [0, ky + 0.42*sa + 0.04 + sag, kz + 0.42*ca];
+        const chest  = [0, ky + 0.86*sa + 0.04,       kz + 0.86*ca];
+        const head   = [0, ky + 1.06*sa + 0.03,       kz + 1.06*ca];
+        const shL = add(chest, [ 0.20, 0, 0]), shR = add(chest, [-0.20, 0, 0]);
+        const hdL = [ 0.29, 0.04, 0.44], hdR = [-0.29, 0.04, 0.44];
+        const poleL = wrong ? [ 0.98, 0.15, 0.02] : [ 0.62, 0.22, -0.75];
+        const poleR = wrong ? [-0.98, 0.15, 0.02] : [-0.62, 0.22, -0.75];
+        const ikL = solveIK(shL, hdL, 0.30, 0.28, poleL);
+        const ikR = solveIK(shR, hdR, 0.30, 0.28, poleR);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0, -0.85, 0.5],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL: add(pelvis,[0.10,0,0]), knL:[ 0.11,ky,kz], ftL:[ 0.08,0.24,-0.68],
+          hipR: add(pelvis,[-0.10,0,0]),knR:[-0.11,ky,kz], ftR:[-0.08,0.24,-0.68]
+        });
+        if (M) {
+          const cCol = wrong ? [0.58,0.60,0.65] : PAL.chest;
+          const cEm  = wrong ? [0,0,0] : activeGlow(PAL.chest);
+          pushSphere(add(chest, [ 0.085, -0.085, 0.02]), 0.08, 0.035, 0.072, cCol, cEm);
+          pushSphere(add(chest, [-0.085, -0.085, 0.02]), 0.08, 0.035, 0.072, cCol, cEm);
+          if (wrong) {
+            pushSphere(add(pelvis, [0, 0.07, 0.05]), 0.10, 0.04, 0.09, PAL.wrongGlow, wEm);
+            pushSphere(add(shL, [0, 0.03, 0.03]), 0.06, 0.06, 0.06, PAL.wrongGlow, wEm);
+            pushSphere(add(shR, [0, 0.03, 0.03]), 0.06, 0.06, 0.06, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          if (!wrong) {
+            pushRod([0, ky + 0.14, kz], [0, ky + 1.04*sa + 0.18, kz + 1.04*ca], 0.008, PAL.guideGreen, scale(PAL.guideGreen, 0.5), 0.1, 0.85);
+            pushArrow(ikL.joint, add(ikL.joint, [ 0.12, 0.02, -0.14]), PAL.guideCyan, 0.009);
+            pushArrow(ikR.joint, add(ikR.joint, [-0.12, 0.02, -0.14]), PAL.guideCyan, 0.009);
+          } else {
+            pushArrow(add(pelvis,[0,0.24,0]), add(pelvis,[0,0.06,0]), PAL.guideRed, 0.011);
+            pushArrow(ikL.joint, add(ikL.joint, [ 0.18, 0, 0]), PAL.guideRed, 0.010);
+            pushArrow(ikR.joint, add(ikR.joint, [-0.18, 0, 0]), PAL.guideRed, 0.010);
+          }
+        }
+        return { primary: wrong ? '手肘 90° + 塌腰!' : '手肘夹角: 45° · 直线', target: '落点: 胸口近地', muscle: wrong ? '代偿: 腰椎/前肩' : '目标: 胸大肌' };
+      }
+
+      // -------------------- 2. 史密斯卧推 --------------------
+      case 'smith_bench': {
+        pushShadow(0, 0.05, 0.65, 0.72);
+        pushSmithFrame(0.18);
+        pushBox([0, 0.42, 0.05], 0.30, 0.07, 1.22, PAL.pad, 0,0,0, 0.18);
+        pushBox([0, 0.19, 0.50], 0.07, 0.38, 0.07, PAL.steel);
+        pushBox([0, 0.19,-0.40], 0.07, 0.38, 0.07, PAL.steel);
+        const pelvis = [0, wrong ? 0.63 : 0.54, -0.24];
+        const chest  = [0, 0.56,  0.22];
+        const head   = [0, 0.56,  0.45];
+        const shL = add(chest,[ 0.20, 0.02, 0]), shR = add(chest,[-0.20, 0.02, 0]);
+        const barZ = wrong ? 0.32 : 0.18;
+        const barY = lerp(0.69, 1.08, p);
+        const poleL = wrong ? [ 0.96, -0.18, 0.10] : [ 0.72, -0.45, -0.52];
+        const poleR = wrong ? [-0.96, -0.18, 0.10] : [-0.72, -0.45, -0.52];
+        const ikL = solveIK(shL, [ 0.36, barY, barZ], 0.31, 0.29, poleL);
+        const ikR = solveIK(shR, [-0.36, barY, barZ], 0.31, 0.29, poleR);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0, 1, 0],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL: add(pelvis,[0.11,0,0]), knL:[ 0.18,0.46,-0.58], ftL:[ 0.20,0.05,-0.60],
+          hipR: add(pelvis,[-0.11,0,0]),knR:[-0.18,0.46,-0.58], ftR:[-0.20,0.05,-0.60]
+        });
+        pushBarbell([0, barY, barZ], 0.80, 0.17);
+        if (M) {
+          const cCol = wrong ? [0.58,0.60,0.65] : PAL.chest;
+          const cEm  = wrong ? [0,0,0] : activeGlow(PAL.chest);
+          pushSphere([ 0.09, 0.66, 0.18], 0.088, 0.032, 0.072, cCol, cEm);
+          pushSphere([-0.09, 0.66, 0.18], 0.088, 0.032, 0.072, cCol, cEm);
+          if (wrong) {
+            pushSphere(add(shL,[0,0.05,0.02]), 0.065,0.055,0.06, PAL.wrongGlow, wEm);
+            pushSphere(add(shR,[0,0.05,0.02]), 0.065,0.055,0.06, PAL.wrongGlow, wEm);
+            pushSphere(add(pelvis,[0,0.06,0.10]), 0.09,0.04,0.08, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          pushArrow([0, 0.68, barZ], [0, 1.12, barZ], wrong ? PAL.guideRed : PAL.guideCyan, 0.010);
+        }
+        return { primary: wrong ? '落点过高 + 过度起桥!' : '轨道: 垂直中下胸', target: wrong ? '落点: 锁骨/颈部' : '落点: 乳头连线', muscle: wrong ? '代偿: 前肩/腰椎' : '目标: 胸大肌中部' };
+      }
+
+      // -------------------- 3. 上斜哑铃卧推 --------------------
+      case 'incline_db_press': {
+        pushShadow(0, 0.02, 0.45, 0.72);
+        pushBox([0, 0.42, -0.26], 0.30, 0.07, 0.42, PAL.pad, 0.16, 0, 0, 0.18);
+        pushBox([0, 0.64,  0.18], 0.30, 0.07, 0.80, PAL.pad, -0.52, 0, 0, 0.18);
+        pushBox([0, 0.20, -0.36], 0.08, 0.38, 0.08, PAL.steel);
+        pushBox([0, 0.24,  0.42], 0.08, 0.48, 0.08, PAL.steel);
+        const pelvis = [0, 0.52, -0.22], chest = [0, 0.78, 0.18], head = [0, 0.93, 0.36];
+        const shL = add(chest,[ 0.20, 0.02, 0]), shR = add(chest,[-0.20, 0.02, 0]);
+        const hx = wrong ? lerp(0.38, 0.09, p) : lerp(0.34, 0.17, p);
+        const hy = lerp(0.86, 1.28, p);
+        const hz = wrong ? lerp(0.24, 0.28, p) : lerp(0.10, 0.06, p);
+        const poleL = wrong ? [ 0.96, -0.15, 0.15] : [ 0.70, -0.52, -0.46];
+        const poleR = wrong ? [-0.96, -0.15, 0.15] : [-0.70, -0.52, -0.46];
+        const ikL = solveIK(shL, [ hx, hy, hz], 0.31, 0.29, poleL);
+        const ikR = solveIK(shR, [-hx, hy, hz], 0.31, 0.29, poleR);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0, 0.82, -0.55],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL: add(pelvis,[0.11,0,0]), knL:[ 0.18,0.44,-0.56], ftL:[ 0.18,0.05,-0.60],
+          hipR: add(pelvis,[-0.11,0,0]),knR:[-0.18,0.44,-0.56], ftR:[-0.18,0.05,-0.60]
+        });
+        pushDumbbell(ikL.end, [1,0,0]);
+        pushDumbbell(ikR.end, [1,0,0]);
+        if (M) {
+          const cCol = wrong ? [0.58,0.60,0.65] : PAL.chest;
+          const cEm  = wrong ? [0,0,0] : activeGlow(PAL.chest);
+          pushSphere([ 0.085, 0.86, 0.10], 0.082, 0.052, 0.044, cCol, cEm);
+          pushSphere([-0.085, 0.86, 0.10], 0.082, 0.052, 0.044, cCol, cEm);
+          if (wrong) {
+            pushSphere(add(shL,[0,0.04,0]), 0.065,0.06,0.06, PAL.wrongGlow, wEm);
+            pushSphere(add(shR,[0,0.04,0]), 0.065,0.06,0.06, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          pushArrow([ 0.34, 0.86, 0.10], [ 0.17, 1.28, 0.06], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
+          pushArrow([-0.34, 0.86, 0.10], [-0.17, 1.28, 0.06], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
+        }
+        return { primary: wrong ? '手肘 90° 外张!' : '椅背倾角: 30° 上斜', target: '落点: 上胸两侧', muscle: wrong ? '代偿: 三角肌前束' : '目标: 上胸锁骨束' };
+      }
+
+      // -------------------- 4. 夹胸（蝴蝶机） --------------------
+      case 'pec_deck_fly': {
+        pushShadow(0, -0.15, 0.50, 0.65);
+        pushBox([0, 0.45, 0.0], 0.34, 0.07, 0.40, PAL.pad);
+        pushBox([0, 0.88,-0.18], 0.28, 0.74, 0.08, PAL.pad);
+        pushBox([0, 0.92,-0.55], 0.42, 1.80, 0.24, PAL.steel);
+        pushBox([0, 1.65,-0.25], 0.76, 0.07, 0.65, PAL.steel);
+        const pelvis = [0, 0.54, 0.0], chest = [0, 1.00, wrong ? 0.06*p - 0.03 : -0.04], head = [0, 1.24, wrong ? 0.06*p : -0.02];
+        const shL = add(chest,[ 0.20, wrong ? 0.05*p : 0.01, wrong ? 0.06*p : 0.02]);
+        const shR = add(chest,[-0.20, wrong ? 0.05*p : 0.01, wrong ? 0.06*p : 0.02]);
+        const ang = lerp(1.26, 0.18, p), rad = wrong ? 0.44 : 0.56;
+        const hdL = [ Math.sin(ang)*rad + 0.05, 0.98, Math.cos(ang)*rad - 0.04];
+        const hdR = [-Math.sin(ang)*rad - 0.05, 0.98, Math.cos(ang)*rad - 0.04];
+        const ikL = solveIK(shL, hdL, 0.31, 0.29, [ 0.92, -0.20, -0.25]);
+        const ikR = solveIK(shR, hdR, 0.31, 0.29, [-0.92, -0.20, -0.25]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL:[ 0.11,0.53,0], knL:[ 0.15,0.48,0.42], ftL:[ 0.15,0.05,0.44],
+          hipR:[-0.11,0.53,0], knR:[-0.15,0.48,0.42], ftR:[-0.15,0.05,0.44]
+        });
+        pushRod([ 0.34, 1.60, -0.05], ikL.end, 0.018, PAL.chrome);
+        pushRod([-0.34, 1.60, -0.05], ikR.end, 0.018, PAL.chrome);
+        if (M) {
+          const cCol = wrong ? [0.58,0.60,0.65] : PAL.chest;
+          const cEm  = wrong ? [0,0,0] : activeGlow(PAL.chest);
+          pushSphere([ 0.085, 0.96, 0.07], 0.085, 0.072, 0.036, cCol, cEm);
+          pushSphere([-0.085, 0.96, 0.07], 0.085, 0.072, 0.036, cCol, cEm);
+          if (wrong) {
+            pushSphere(add(shL,[0,0.05,0.02]), 0.065,0.06,0.06, PAL.wrongGlow, wEm);
+            pushSphere(add(shR,[0,0.05,0.02]), 0.065,0.06,0.06, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          const arcL=[], arcR=[];
+          for (let i=0; i<=10; i++) {
+            const a = lerp(1.26, 0.18, i/10);
+            arcL.push([ Math.sin(a)*0.56+0.05, 0.98, Math.cos(a)*0.56-0.04]);
+            arcR.push([-Math.sin(a)*0.56-0.05, 0.98, Math.cos(a)*0.56-0.04]);
+          }
+          pushArc(arcL, wrong ? PAL.guideRed : PAL.guideCyan);
+          pushArc(arcR, wrong ? PAL.guideRed : PAL.guideCyan);
+        }
+        return { primary: wrong ? '耸肩含胸 + 曲肘推!' : '肘角锁定: ~155° 环抱', target: '落点: 胸前正中合拢', muscle: wrong ? '代偿: 前肩/斜方' : '目标: 胸大肌/中缝' };
+      }
+
+      // -------------------- 5. 低位绳索夹胸 --------------------
+      case 'low_cable_fly': {
+        pushShadow(0, 0.0, 0.45, 0.45);
+        pushBox([ 1.05, 1.0, -0.28], 0.08, 2.0, 0.08, PAL.steel);
+        pushBox([-1.05, 1.0, -0.28], 0.08, 2.0, 0.08, PAL.steel);
+        const pulL = [ 1.00, 0.18, -0.24], pulR = [-1.00, 0.18, -0.24];
+        pushSphere(pulL, 0.05,0.05,0.05, PAL.chrome);
+        pushSphere(pulR, 0.05,0.05,0.05, PAL.chrome);
+        const leanZ = wrong ? lerp(0.06, -0.14, p) : 0.06;
+        const pelvis = [0, 0.94, 0.0], chest = [0, 1.38, leanZ], head = [0, 1.62, leanZ + 0.02];
+        const shL = add(chest,[ 0.20, wrong ? 0.04*p : 0.01, 0]), shR = add(chest,[-0.20, wrong ? 0.04*p : 0.01, 0]);
+        const hx = lerp(0.56, 0.08, p), hy = lerp(0.84, 1.34, p), hz = wrong ? lerp(0.08, 0.24, p) : lerp(0.06, 0.46, p);
+        const ikL = solveIK(shL, [ hx, hy, hz], 0.31, 0.29, wrong ? [ 0.2, -0.95, 0.1] : [ 0.85, -0.45, -0.25]);
+        const ikR = solveIK(shR, [-hx, hy, hz], 0.31, 0.29, wrong ? [-0.2, -0.95, 0.1] : [-0.85, -0.45, -0.25]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL:[ 0.11,0.93,0], knL:[ 0.14,0.48, 0.22], ftL:[ 0.14,0.05, 0.24],
+          hipR:[-0.11,0.93,0], knR:[-0.14,0.48,-0.18], ftR:[-0.14,0.05,-0.24]
+        }, wrong ? { armEm: wEm, armCol: lerp3(PAL.body, PAL.wrongGlow, 0.35*p) } : {});
+        pushRod(pulL, ikL.end, 0.005, PAL.cable);
+        pushRod(pulR, ikR.end, 0.005, PAL.cable);
+        if (M) {
+          const cCol = wrong ? [0.58,0.60,0.65] : PAL.chest;
+          const cEm  = wrong ? [0,0,0] : activeGlow(PAL.chest);
+          pushSphere([ 0.085, 1.32, leanZ + 0.09], 0.082, 0.060, 0.036, cCol, cEm);
+          pushSphere([-0.085, 1.32, leanZ + 0.09], 0.082, 0.060, 0.036, cCol, cEm);
+        }
+        if (G) {
+          pushArrow([ 0.54, 0.86, 0.08], [ 0.10, 1.34, 0.44], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
+          pushArrow([-0.54, 0.86, 0.08], [-0.10, 1.34, 0.44], wrong ? PAL.guideRed : PAL.guideCyan, 0.009);
+        }
+        return { primary: wrong ? '弯肘二头代偿 + 后仰!' : '轨迹: 由低斜向上夹', target: '落点: 上胸/下巴前', muscle: wrong ? '代偿: 二头肌/腰' : '目标: 上胸 + 中缝' };
+      }
+
+      // -------------------- 6 & 7. 高位下拉 & 窄距下拉 --------------------
+      case 'wide_lat_pulldown':
+      case 'close_lat_pulldown': {
+        const isWide = exId === 'wide_lat_pulldown';
+        pushShadow(0, 0.20, 0.48, 0.72);
+        pushBox([0, 0.45, 0.0], 0.34, 0.07, 0.42, PAL.pad);
+        pushBox([0, 0.22, 0.0], 0.08, 0.44, 0.08, PAL.steel);
+        pushRod([-0.24, 0.64, 0.28], [0.24, 0.64, 0.28], 0.055, PAL.pad);
+        pushBox([0, 1.05, 0.65], 0.42, 2.08, 0.22, PAL.steel);
+        pushBox([0, 2.08, 0.42], 0.14, 0.08, 0.62, PAL.steel);
+        const pulley = [0, 2.02, 0.22];
+        pushSphere(pulley, 0.035, 0.065, 0.065, PAL.chrome);
+        pushBox([0, 0.42 + p*0.34, 0.65], 0.30, 0.30, 0.14, PAL.rubber);
+
+        const leanZ = wrong ? lerp(-0.08, -0.34, p) : -0.10;
+        const pelvis = [0, 0.54, -0.02], chest = [0, 0.98, leanZ], head = [0, 1.22, leanZ - 0.02];
+        const shY = wrong ? 1.03 + 0.04*p : lerp(1.04 + bottomStretch*0.02, 0.97, p);
+        const shL = [ 0.20, shY, leanZ + 0.01], shR = [-0.20, shY, leanZ + 0.01];
+
+        const gw = isWide ? 0.44 : 0.075;
+        const hy = isWide ? lerp(1.60, wrong ? 0.90 : 1.09, p) : lerp(1.62, wrong ? 0.92 : 1.04, p);
+        const hz = isWide ? lerp(0.22, wrong ? 0.04 : 0.14, p) : lerp(0.24, 0.16, p);
+        const poleL = isWide ? (wrong ? [0.25,-0.5,0.8] : [0.88,-0.40,-0.25]) : (wrong ? [0.9,-0.2,-0.3] : [0.18,-0.66,0.72]);
+        const poleR = [-poleL[0], poleL[1], poleL[2]];
+        const ikL = solveIK(shL, [ gw, hy, hz], 0.31, 0.29, poleL);
+        const ikR = solveIK(shR, [-gw, hy, hz], 0.31, 0.29, poleR);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0, 0.1, 1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL:[ 0.11,0.53,0], knL:[ 0.15,0.50,0.40], ftL:[ 0.15,0.05,0.42],
+          hipR:[-0.11,0.53,0], knR:[-0.15,0.50,0.40], ftR:[-0.15,0.05,0.42]
+        }, wrong ? { armEm: wEm, armCol: lerp3(PAL.body, PAL.wrongGlow, 0.35*p) } : {});
+
+        if (isWide) {
+          pushRod([-0.52, hy, hz], [0.52, hy, hz], 0.016, PAL.chrome);
+          pushRod(pulley, [0, hy, hz], 0.005, PAL.cable);
+        } else {
+          pushBox([0, hy+0.04, hz], 0.16, 0.11, 0.11, PAL.chrome);
+          pushRod(pulley, [0, hy+0.09, hz], 0.005, PAL.cable);
+        }
+        if (M) {
+          const latCol = wrong ? [0.58,0.60,0.65] : PAL.latTeal;
+          const latEm  = wrong ? [0,0,0] : activeGlow(PAL.latTeal);
+          const lx = isWide ? 0.14 : 0.085;
+          pushSphere([ lx, 0.88, leanZ - 0.11], 0.055, 0.145, 0.045, latCol, latEm);
+          pushSphere([-lx, 0.88, leanZ - 0.11], 0.055, 0.145, 0.045, latCol, latEm);
+          if (wrong) {
+            pushSphere([ 0.09, 1.07, leanZ - 0.06], 0.06,0.05,0.045, PAL.wrongGlow, wEm);
+            pushSphere([-0.09, 1.07, leanZ - 0.06], 0.06,0.05,0.045, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          const gCol = wrong ? PAL.guideRed : PAL.latTeal;
+          pushArrow([0, 1.56, 0.22], [0, 1.12, 0.16], gCol, 0.010);
+          pushArrow(ikL.joint, add(ikL.joint, [0, -0.20, 0]), gCol, 0.009);
+          pushArrow(ikR.joint, add(ikR.joint, [0, -0.20, 0]), gCol, 0.009);
+        }
+        return {
+          primary: wrong ? '大幅后仰 + 耸肩!' : (isWide ? '宽握沉肩 · 肘下压' : '窄距对握 · 肘贴前肋'),
+          target: isWide ? '落点: 锁骨/上胸' : '落点: 胸骨/中胸',
+          muscle: wrong ? '代偿: 斜方/手臂' : (isWide ? '目标: 背阔肌宽度' : '目标: 背阔肌下部')
+        };
+      }
+
+      // -------------------- 8 & 9. 坐姿窄距/宽距划船 (复用) --------------------
+      case 'seated_close_row':
+      case 'seated_wide_row': {
+        const isClose = exId === 'seated_close_row';
+        pushShadow(0, 0.15, 0.42, 0.72);
+        pushBox([0, 0.43, 0.05], 0.32, 0.07, 0.92, PAL.pad);
+        pushBox([0, 0.19,-0.32], 0.07, 0.38, 0.07, PAL.steel);
+        pushBox([0, 0.19, 0.42], 0.07, 0.38, 0.07, PAL.steel);
+        pushBox([0, 0.06, 0.90], 0.08, 0.06, 1.05, PAL.steel);
+        pushBox([ 0.15, 0.34, 0.88], 0.15, 0.28, 0.035, PAL.steel, -0.32);
+        pushBox([-0.15, 0.34, 0.88], 0.15, 0.28, 0.035, PAL.steel, -0.32);
+        pushBox([ 0.20, 0.88, 1.42], 0.06, 1.74, 0.06, PAL.steel);
+        pushBox([-0.20, 0.88, 1.42], 0.06, 1.74, 0.06, PAL.steel);
+        pushBox([0, 0.36 + p*0.26, 1.42], 0.30, 0.28, 0.14, PAL.rubber);
+        const pul = [0, isClose ? 0.78 : 0.96, 1.32];
+        pushSphere(pul, 0.03,0.065,0.065, PAL.chrome);
+
+        const lean = wrong && isClose ? lerp(0.22,-0.34,p) : lerp(0.08,-0.03,p);
+        const pelvis = [0, 0.54, -0.08];
+        const chest = add(pelvis, [0, Math.cos(lean)*0.45, Math.sin(lean)*0.45]);
+        const head  = add(pelvis, [0, Math.cos(lean)*0.68, Math.sin(lean)*0.68 + 0.02]);
+        const pro = lerp(0.048 + bottomStretch*0.015, wrong ? 0.01 : -0.042, p);
+        const shL = add(chest,[ 0.20, wrong ? 0.055*p : 0.01, pro]);
+        const shR = add(chest,[-0.20, wrong ? 0.055*p : 0.01, pro]);
+        const gw = isClose ? 0.068 : 0.34;
+        const hy = isClose ? lerp(0.82, wrong ? 0.94 : 0.76, p) : lerp(0.96, wrong ? 0.78 : 0.94, p);
+        const hz = lerp(0.46, isClose ? 0.085 : 0.125, p);
+        const poleL = isClose ? (wrong ? [0.90,0.12,-0.40] : [0.14,-0.82,-0.55]) : (wrong ? [0.22,-0.80,-0.55] : [0.90,-0.34,-0.24]);
+        const ikL = solveIK(shL, [ gw, hy, hz], 0.31, 0.29, poleL);
+        const ikR = solveIK(shR, [-gw, hy, hz], 0.31, 0.29, [-poleL[0], poleL[1], poleL[2]]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL:[ 0.11,0.53,-0.05], knL:[ 0.14,0.50,0.42], ftL:[ 0.14,0.33,0.83],
+          hipR:[-0.11,0.53,-0.05], knR:[-0.14,0.50,0.42], ftR:[-0.14,0.33,0.83]
+        }, wrong ? { armEm: wEm, armCol: lerp3(PAL.body, PAL.wrongGlow, 0.35*p) } : {});
+        if (isClose) {
+          pushBox([0, hy, hz+0.05], 0.14, 0.11, 0.11, PAL.chrome);
+          pushRod([0, hy, hz+0.11], pul, 0.005, PAL.cable);
+        } else {
+          pushRod([-0.44, hy, hz], [0.44, hy, hz], 0.015, PAL.chrome);
+          pushRod([0, hy, hz+0.02], pul, 0.005, PAL.cable);
+        }
+        if (M) {
+          const col = wrong ? [0.58,0.60,0.65] : (isClose ? PAL.midBack : PAL.shoulder);
+          const em  = wrong ? [0,0,0] : activeGlow(col);
+          if (isClose) {
+            const mw = lerp(0.052, 0.038, p);
+            pushSphere(add(chest,[ mw,-0.08,-0.13]), 0.048,0.095,0.026, col, em);
+            pushSphere(add(chest,[-mw,-0.08,-0.13]), 0.048,0.095,0.026, col, em);
+          } else {
+            pushSphere(add(chest,[ 0.105, 0.01,-0.12]), 0.068,0.055,0.030, col, em);
+            pushSphere(add(chest,[-0.105, 0.01,-0.12]), 0.068,0.055,0.030, col, em);
+            pushSphere(add(shL,[ 0.02,0.01,-0.042]), 0.052,0.048,0.042, col, em);
+            pushSphere(add(shR,[-0.02,0.01,-0.042]), 0.052,0.048,0.042, col, em);
+          }
+        }
+        if (G) {
+          const gc = wrong ? PAL.guideRed : (isClose ? PAL.guideCyan : PAL.shoulder);
+          pushArrow([0, hy, 0.44], [0, hy, 0.16], gc, 0.009);
+        }
+        const deg = Math.round(Math.acos(clamp(dot(norm(sub(ikR.joint, shR)), [0,-1,0]), -1, 1))*180/Math.PI);
+        return { primary: `肘外展角: ${deg}° ${isClose ? '(贴身)' : '(打开)'}`, target: isClose ? '落点: 肚子' : '落点: 上胸', muscle: wrong ? '代偿: 腰/斜方/手臂' : (isClose ? '目标: 中背厚度' : '目标: 上背+后肩') };
+      }
+
+      // -------------------- 10. 哑铃划船 (复用) --------------------
+      case 'db_row': {
+        const bx = 0.11;
+        pushShadow(bx, 0.08, 0.36, 0.72);
+        pushBox([bx, 0.425, 0.08], 0.30, 0.07, 1.24, PAL.pad);
+        pushBox([bx, 0.19, 0.54], 0.07, 0.36, 0.07, PAL.steel);
+        pushBox([bx, 0.19,-0.38], 0.07, 0.36, 0.07, PAL.steel);
+        const twist = wrong ? p*0.48 : 0, ct = Math.cos(twist), st = Math.sin(twist);
+        const tLeft = [ct, -st, 0], tUp = [st, ct, 0];
+        const pelvis = [0.02, 0.90, -0.24], chest = [0.02, 0.95+(wrong?0.04*p:0), 0.30], head = [0.02, wrong?1.02:0.945, 0.54];
+        const shL = add(chest, scale(tLeft, 0.19));
+        const shR = add(add(chest, scale(tLeft, -0.195)), [0, wrong ? 0.02*p : (-0.035*(1-p)-0.025*bottomStretch+0.028*p), -0.025*p]);
+        const ikL = solveIK(shL, [bx, 0.475, 0.46], 0.31, 0.29, [0.15,0.1,-0.95]);
+        const handR = wrong
+          ? [lerp(-0.26,-0.36,p), lerp(0.36,0.90,p), lerp(0.34,0.30,p)]
+          : [lerp(-0.26,-0.305,p), lerp(0.36-bottomStretch*0.02,0.77,p)-Math.sin(p*Math.PI)*0.055, lerp(0.34,-0.01,p)];
+        const ikR = solveIK(shR, handR, 0.31, 0.29, wrong ? [-0.85,0.55,0.15] : [-0.14,0.96,-0.24]);
+        const hipR = add(pelvis,[-0.11,-0.02,0]), footR = [-0.30,0.055,-0.34];
+        const knR = solveIK(hipR, footR, 0.44, 0.43, [-0.20,0.05,0.95]).joint;
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0, wrong?0.1:-0.75, 0.65],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL: add(pelvis,[0.10,-0.02,0.02]), knL:[bx,0.505,-0.22], ftL:[bx,0.505,-0.60],
+          hipR, knR, ftR: footR
+        }, wrong ? { armEmR: wEm, armColR: lerp3(PAL.body, PAL.wrongGlow, 0.45*p) } : {});
+        pushDumbbell(ikR.end, [0,0,1]);
+        if (M) {
+          const latCol = wrong ? [0.58,0.60,0.65] : PAL.postPink;
+          const latEm  = wrong ? [0,0,0] : activeGlow(PAL.postPink);
+          pushSphere(add(add(lerp3(pelvis,chest,0.72), scale(tLeft,-0.135)), scale(tUp,0.055)), 0.045,0.068,0.125, latCol, latEm);
+        }
+        if (G) {
+          if (!wrong) {
+            pushRod([0.02, 1.10,-0.28], [0.02, 1.13, 0.36], 0.008, PAL.guideGreen, scale(PAL.guideGreen,0.5), 0.1, 0.85);
+            const pts=[]; for(let i=0;i<=10;i++){ const u=i/10; pts.push([lerp(-0.26,-0.305,u), lerp(0.36,0.77,u)-Math.sin(u*Math.PI)*0.055, lerp(0.34,-0.01,u)]); }
+            pushArc(pts, PAL.guideCyan);
+            pushArrow(ikR.joint, add(ikR.joint, [0,0.22,-0.03]), PAL.postPink, 0.010);
+          } else {
+            pushArrow([-0.26,0.38,0.33], [-0.36,0.90,0.30], PAL.guideRed, 0.010);
+          }
+        }
+        return { primary: wrong ? `躯干翻转: ${Math.round(twist*180/Math.PI)}°!` : '躯干翻转: 0° (平如桌)', target: wrong ? '落点: 胸口 (拉太高)' : '落点: 裤兜/胯部', muscle: wrong ? '代偿: 手臂+扭腰' : '目标: 右侧背外侧' };
+      }
+
+      // -------------------- 11. 坐姿史密斯推肩 --------------------
+      case 'smith_shoulder_press': {
+        pushShadow(0, 0.05, 0.65, 0.65);
+        pushSmithFrame(0.18);
+        pushBox([0, 0.44, 0.02], 0.32, 0.07, 0.42, PAL.pad);
+        pushBox([0, 0.88,-0.18], 0.30, 0.78, 0.07, PAL.pad, -0.17);
+        pushBox([0, 0.22,-0.05], 0.08, 0.44, 0.08, PAL.steel);
+        const pelvis = [0, 0.54, wrong ? 0.12 : 0.0];
+        const chest  = [0, 0.99, wrong ? -0.10 : -0.06];
+        const head   = [0, 1.23, -0.07];
+        const shL = add(chest,[ 0.20, wrong ? 0.05*p : 0.02, 0.02]);
+        const shR = add(chest,[-0.20, wrong ? 0.05*p : 0.02, 0.02]);
+        const barY = lerp(1.16, 1.59, p);
+        const poleL = wrong ? [ 0.96, -0.25, -0.10] : [ 0.78, -0.45, 0.42];
+        const poleR = wrong ? [-0.96, -0.25, -0.10] : [-0.78, -0.45, 0.42];
+        const ikL = solveIK(shL, [ 0.34, barY, 0.18], 0.31, 0.29, poleL);
+        const ikR = solveIK(shR, [-0.34, barY, 0.18], 0.31, 0.29, poleR);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL:[ 0.11,0.53,0], knL:[ 0.16,0.48,0.42], ftL:[ 0.16,0.05,0.44],
+          hipR:[-0.11,0.53,0], knR:[-0.16,0.48,0.42], ftR:[-0.16,0.05,0.44]
+        });
+        pushBarbell([0, barY, 0.18], 0.80, 0.16);
+        if (M) {
+          const dCol = wrong ? [0.58,0.60,0.65] : PAL.shoulder;
+          const dEm  = wrong ? [0,0,0] : activeGlow(PAL.shoulder);
+          pushSphere(add(shL,[ 0.02,0.02,0.02]), 0.068,0.064,0.064, dCol, dEm);
+          pushSphere(add(shR,[-0.02,0.02,0.02]), 0.068,0.064,0.064, dCol, dEm);
+          if (wrong) {
+            pushSphere([0, 0.72, -0.02], 0.10,0.08,0.06, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          pushArrow([0, 1.15, 0.18], [0, 1.62, 0.18], wrong ? PAL.guideRed : PAL.guideCyan, 0.010);
+          if (!wrong) pushRod([0, 0.56, -0.14], [0, 1.10, -0.22], 0.008, PAL.guideGreen, scale(PAL.guideGreen,0.5), 0.1, 0.85);
+        }
+        return { primary: wrong ? '塌腰顶背 + 耸肩!' : '肩胛平面 ~30° 垂直推', target: '区间: 下巴 → 头顶', muscle: wrong ? '代偿: 腰椎/斜方' : '目标: 三角肌前中束' };
+      }
+
+      // -------------------- 12. 侧平举 --------------------
+      case 'lateral_raise': {
+        pushShadow(0, 0, 0.38, 0.32);
+        const swayZ = wrong ? lerp(0.08, -0.14, p) : 0.05;
+        const pelvis = [0, 0.94, 0], chest = [0, 1.38, swayZ], head = [0, 1.62, swayZ + 0.02];
+        const shrug = wrong ? 0.065*p : 0;
+        const shL = add(chest,[ 0.20, 0.01+shrug, 0]), shR = add(chest,[-0.20, 0.01+shrug, 0]);
+        const ang = wrong ? lerp(0.12, 2.05, p) : lerp(0.14, 1.50, p);
+        const reach = 0.56;
+        const hx = 0.20 + Math.sin(ang)*reach*0.94;
+        const hy = 1.39 + shrug - Math.cos(ang)*reach;
+        const hz = swayZ + Math.sin(ang)*reach*(wrong ? 0.05 : 0.26);
+        const ikL = solveIK(shL, [ hx, hy, hz], 0.31, 0.29, [ 0.35, 0.35, -0.85]);
+        const ikR = solveIK(shR, [-hx, hy, hz], 0.31, 0.29, [-0.35, 0.35, -0.85]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL:[ 0.11,0.93,0], knL:[ 0.13,0.48,0.02], ftL:[ 0.13,0.05,0],
+          hipR:[-0.11,0.93,0], knR:[-0.13,0.48,0.02], ftR:[-0.13,0.05,0]
+        });
+        pushDumbbell(ikL.end, [0,0,1]);
+        pushDumbbell(ikR.end, [0,0,1]);
+        if (M) {
+          const dCol = wrong ? [0.58,0.60,0.65] : PAL.shoulder;
+          const dEm  = wrong ? [0,0,0] : activeGlow(PAL.shoulder);
+          pushSphere(add(shL,[ 0.03,0.01,0]), 0.062,0.065,0.058, dCol, dEm);
+          pushSphere(add(shR,[-0.03,0.01,0]), 0.062,0.065,0.058, dCol, dEm);
+          if (wrong) {
+            pushSphere([ 0.09, 1.48+shrug, swayZ-0.02], 0.065,0.05,0.05, PAL.wrongGlow, wEm);
+            pushSphere([-0.09, 1.48+shrug, swayZ-0.02], 0.065,0.05,0.05, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          if (!wrong) {
+            pushRod([-0.82, 1.40, 0.18], [0.82, 1.40, 0.18], 0.006, PAL.guideGreen, scale(PAL.guideGreen,0.5), 0.1, 0.8);
+            const aL=[], aR=[];
+            for(let i=0;i<=10;i++){ const a=lerp(0.14,1.50,i/10); aL.push([0.20+Math.sin(a)*0.56*0.94, 1.39-Math.cos(a)*0.56, 0.05+Math.sin(a)*0.56*0.26]); aR.push([-aL[i][0], aL[i][1], aL[i][2]]); }
+            pushArc(aL, PAL.guideCyan); pushArc(aR, PAL.guideCyan);
+          } else {
+            pushArrow([ 0.65, 1.42, 0.05], [ 0.55, 1.72, 0.05], PAL.guideRed, 0.010);
+            pushArrow([-0.65, 1.42, 0.05], [-0.55, 1.72, 0.05], PAL.guideRed, 0.010);
+          }
+        }
+        return { primary: wrong ? '耸肩 + 抬高过头!' : '肩胛平面 20° · 沉肩', target: wrong ? '落点: 过高代偿' : '顶点: 与肩同高', muscle: wrong ? '代偿: 上斜方肌' : '目标: 三角肌中束' };
+      }
+
+      // -------------------- 13. 面拉 --------------------
+      case 'face_pull': {
+        pushShadow(0, 0.15, 0.45, 0.55);
+        pushBox([0, 1.05, 1.15], 0.34, 2.08, 0.22, PAL.steel);
+        const pulley = [0, 1.54, 1.04];
+        pushSphere(pulley, 0.04,0.06,0.06, PAL.chrome);
+        const leanZ = wrong ? lerp(0.0, -0.26, p) : -0.04;
+        const pelvis = [0, 0.94, 0.0], chest = [0, 1.38, leanZ], head = [0, 1.62, leanZ];
+        const shL = add(chest,[ 0.20, 0.02, 0]), shR = add(chest,[-0.20, 0.02, 0]);
+        const hx = wrong ? lerp(0.10, 0.14, p) : lerp(0.10, 0.34, p);
+        const hy = wrong ? lerp(1.48, 1.24, p) : lerp(1.48, 1.58, p);
+        const hz = lerp(0.54, wrong ? 0.18 : 0.08, p);
+        const poleL = wrong ? [ 0.25, -0.88, -0.35] : [ 0.92, -0.32, -0.20];
+        const ikL = solveIK(shL, [ hx, hy, hz], 0.31, 0.29, poleL);
+        const ikR = solveIK(shR, [-hx, hy, hz], 0.31, 0.29, [-poleL[0], poleL[1], poleL[2]]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL:[ 0.11,0.93,0], knL:[ 0.14,0.48, 0.22], ftL:[ 0.14,0.05, 0.24],
+          hipR:[-0.11,0.93,0], knR:[-0.14,0.48,-0.18], ftR:[-0.14,0.05,-0.24]
+        }, wrong ? { armEm: wEm, armCol: lerp3(PAL.body, PAL.wrongGlow, 0.35*p) } : {});
+        const knot = [0, hy - 0.02, hz + 0.36];
+        pushSphere(knot, 0.026, 0.026, 0.026, PAL.chrome, [0,0,0], 0.85);
+        pushRod(pulley, knot, 0.008, PAL.chrome, [0,0,0], 0.75);
+        pushRod(knot, ikL.end, 0.015, PAL.rubber);
+        pushRod(knot, ikR.end, 0.015, PAL.rubber);
+        if (M) {
+          const dCol = wrong ? [0.58,0.60,0.65] : PAL.shoulder;
+          const dEm  = wrong ? [0,0,0] : activeGlow(PAL.shoulder);
+          pushSphere(add(shL,[ 0.01,0.0,-0.055]), 0.058,0.056,0.048, dCol, dEm);
+          pushSphere(add(shR,[-0.01,0.0,-0.055]), 0.058,0.056,0.048, dCol, dEm);
+        }
+        if (G) {
+          const gc = wrong ? PAL.guideRed : PAL.guideCyan;
+          pushArrow([0, 1.50, 0.56], [0, 1.54, 0.16], gc, 0.009);
+          if (!wrong && p > 0.35) {
+            pushArrow(ikL.end, add(ikL.end,[ 0.14,0.05,-0.08]), PAL.shoulder, 0.008);
+            pushArrow(ikR.end, add(ikR.end,[-0.14,0.05,-0.08]), PAL.shoulder, 0.008);
+          }
+        }
+        return { primary: wrong ? '掉肘无外旋 + 后仰!' : '双二头肌外旋终点', target: wrong ? '落点: 胸口(错)' : '落点: 额头/耳侧', muscle: wrong ? '代偿: 手臂/腰' : '目标: 后束 + 肩袖' };
+      }
+
+      // -------------------- 14. 蝴蝶机反向飞鸟 --------------------
+      case 'reverse_pec_deck': {
+        pushShadow(0, 0.15, 0.48, 0.65);
+        pushBox([0, 0.45, 0.0], 0.34, 0.07, 0.40, PAL.pad);
+        pushBox([0, 0.88, 0.18], 0.26, 0.56, 0.08, PAL.pad);
+        pushBox([0, 0.92, 0.62], 0.42, 1.80, 0.24, PAL.steel);
+        pushBox([0, 1.65, 0.35], 0.76, 0.07, 0.65, PAL.steel);
+        const pelvis = [0, 0.54, 0], chest = [0, 0.99, wrong ? 0.06 - 0.08*p : 0.06], head = [0, 1.23, 0.08];
+        const shL = add(chest,[ 0.20, wrong ? 0.055*p : 0.02, 0]), shR = add(chest,[-0.20, wrong ? 0.055*p : 0.02, 0]);
+        const ang = lerp(0.28, 1.50, p), rad = wrong ? 0.40 : 0.56;
+        const hdL = [ Math.sin(ang)*rad + 0.06, 1.00, Math.cos(ang)*rad + 0.06];
+        const hdR = [-Math.sin(ang)*rad - 0.06, 1.00, Math.cos(ang)*rad + 0.06];
+        const ikL = solveIK(shL, hdL, 0.31, 0.29, [ 0.65, -0.22, -0.72]);
+        const ikR = solveIK(shR, hdR, 0.31, 0.29, [-0.65, -0.22, -0.72]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL:[ 0.11,0.53,0], knL:[ 0.18,0.44,0.30], ftL:[ 0.18,0.05,0.30],
+          hipR:[-0.11,0.53,0], knR:[-0.18,0.44,0.30], ftR:[-0.18,0.05,0.30]
+        });
+        pushRod([ 0.32, 1.60, 0.15], ikL.end, 0.018, PAL.chrome);
+        pushRod([-0.32, 1.60, 0.15], ikR.end, 0.018, PAL.chrome);
+        if (M) {
+          const dCol = wrong ? [0.58,0.60,0.65] : PAL.shoulder;
+          const dEm  = wrong ? [0,0,0] : activeGlow(PAL.shoulder);
+          pushSphere(add(shL,[ 0.01,0.0,-0.055]), 0.058,0.056,0.048, dCol, dEm);
+          pushSphere(add(shR,[-0.01,0.0,-0.055]), 0.058,0.056,0.048, dCol, dEm);
+          if (wrong) {
+            pushSphere([ 0.09, 1.09, 0.02], 0.06,0.05,0.045, PAL.wrongGlow, wEm);
+            pushSphere([-0.09, 1.09, 0.02], 0.06,0.05,0.045, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          const aL=[], aR=[];
+          for(let i=0;i<=10;i++){ const a=lerp(0.28,1.50,i/10); aL.push([Math.sin(a)*0.56+0.06,1.00,Math.cos(a)*0.56+0.06]); aR.push([-aL[i][0],1.00,aL[i][2]]); }
+          pushArc(aL, wrong ? PAL.guideRed : PAL.shoulder);
+          pushArc(aR, wrong ? PAL.guideRed : PAL.shoulder);
+        }
+        return { primary: wrong ? '耸肩曲肘 + 胸离垫!' : '微屈肘 ~160° 水平扫', target: '终点: 与身体齐平', muscle: wrong ? '代偿: 上斜方肌' : '目标: 三角肌后束' };
+      }
+
+      // -------------------- 15. 三头下压 --------------------
+      case 'triceps_pushdown': {
+        pushShadow(0, 0.25, 0.42, 0.55);
+        pushBox([0, 1.05, 0.78], 0.36, 2.08, 0.22, PAL.steel);
+        const pulley = [0, 1.98, 0.62];
+        pushSphere(pulley, 0.04,0.06,0.06, PAL.chrome);
+        const leanZ = wrong ? lerp(0.05, 0.22, p) : 0.07;
+        const pelvis = [0, 0.94, 0], chest = [0, 1.38, leanZ], head = [0, 1.62, leanZ+0.03];
+        const shL = add(chest,[ 0.20,0,0]), shR = add(chest,[-0.20,0,0]);
+        const elL = [ wrong ? 0.26 : 0.19, 1.08, wrong ? lerp(0.02, 0.20, p) : 0.08];
+        const elR = [-elL[0], elL[1], elL[2]];
+        const ang = lerp(0.84, -1.36, p);
+        const hdL = add(elL, [-0.03, Math.sin(ang)*0.29, Math.cos(ang)*0.29]);
+        const hdR = add(elR, [ 0.03, Math.sin(ang)*0.29, Math.cos(ang)*0.29]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,-0.1,1],
+          shL, elL, hdL, shR, elR, hdR,
+          hipL:[ 0.11,0.93,0], knL:[ 0.13,0.48,0.04], ftL:[ 0.13,0.05,0],
+          hipR:[-0.11,0.93,0], knR:[-0.13,0.48,0.04], ftR:[-0.13,0.05,0]
+        });
+        const mid = lerp3(hdL, hdR, 0.5);
+        pushRod([mid[0]-0.22, mid[1], mid[2]], [mid[0]+0.22, mid[1], mid[2]], 0.015, PAL.chrome);
+        pushRod(pulley, mid, 0.005, PAL.cable);
+        if (M) {
+          const aCol = wrong ? [0.58,0.60,0.65] : PAL.armPurple;
+          const aEm  = wrong ? [0,0,0] : activeGlow(PAL.armPurple);
+          pushSphere(add(lerp3(shL,elL,0.5),[0,0,-0.04]), 0.044,0.115,0.048, aCol, aEm);
+          pushSphere(add(lerp3(shR,elR,0.5),[0,0,-0.04]), 0.044,0.115,0.048, aCol, aEm);
+          if (wrong) {
+            pushSphere(add(shL,[0,0.03,0.03]), 0.06,0.06,0.06, PAL.wrongGlow, wEm);
+            pushSphere(add(shR,[0,0.03,0.03]), 0.06,0.06,0.06, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          pushSphere(elL, 0.058,0.058,0.058, wrong ? PAL.guideRed : PAL.guideGreen, scale(wrong?PAL.guideRed:PAL.guideGreen,0.5), 0.1, 0.45);
+          pushSphere(elR, 0.058,0.058,0.058, wrong ? PAL.guideRed : PAL.guideGreen, scale(wrong?PAL.guideRed:PAL.guideGreen,0.5), 0.1, 0.45);
+          const pts=[]; for(let i=0;i<=10;i++){ const a=lerp(0.84,-1.36,i/10); pts.push([0, elL[1]+Math.sin(a)*0.29, elL[2]+Math.cos(a)*0.29]); }
+          pushArc(pts, wrong ? PAL.guideRed : PAL.guideCyan);
+        }
+        return { primary: wrong ? '手肘晃动 + 压胸借力!' : '大臂锁死: 0° 摆动', target: '终点: 手臂完全伸直', muscle: wrong ? '代偿: 前肩/胸' : '目标: 肱三头肌' };
+      }
+
+      // -------------------- 16 & 17. 哑铃二头弯举 & 锤式弯举 --------------------
+      case 'db_bicep_curl':
+      case 'hammer_curl': {
+        const isHammer = exId === 'hammer_curl';
+        pushShadow(0, 0, 0.36, 0.32);
+        const swayZ = wrong ? lerp(0.05, -0.18, p) : 0.0;
+        const pelvis = [0, 0.94, 0], chest = [0, 1.38, swayZ], head = [0, 1.62, swayZ+0.01];
+        const shL = add(chest,[ 0.20,0,0]), shR = add(chest,[-0.20,0,0]);
+        const elZ = wrong ? lerp(-0.02, 0.20, p) : 0.01;
+        const elL = [ 0.21, 1.07, elZ], elR = [-0.21, 1.07, elZ];
+        const ang = lerp(-1.42, 0.92, p);
+        const hdL = add(elL, [0, Math.sin(ang)*0.29, Math.cos(ang)*0.29]);
+        const hdR = add(elR, [0, Math.sin(ang)*0.29, Math.cos(ang)*0.29]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL, hdL, shR, elR, hdR,
+          hipL:[ 0.11,0.93,0], knL:[ 0.13,0.48,0.02], ftL:[ 0.13,0.05,0],
+          hipR:[-0.11,0.93,0], knR:[-0.13,0.48,0.02], ftR:[-0.13,0.05,0]
+        });
+        const dbAx = isHammer ? [0, Math.cos(ang), -Math.sin(ang)] : [1, 0, 0];
+        pushDumbbell(hdL, dbAx);
+        pushDumbbell(hdR, dbAx);
+        if (M) {
+          const aCol = wrong ? [0.58,0.60,0.65] : PAL.armPurple;
+          const aEm  = wrong ? [0,0,0] : activeGlow(PAL.armPurple);
+          pushSphere(add(lerp3(shL,elL,0.5),[isHammer?0.02:0, 0, 0.04]), 0.046,0.110,0.050, aCol, aEm);
+          pushSphere(add(lerp3(shR,elR,0.5),[isHammer?-0.02:0, 0, 0.04]), 0.046,0.110,0.050, aCol, aEm);
+          if (isHammer && !wrong) {
+            pushSphere(lerp3(elL,hdL,0.35), 0.044,0.085,0.044, PAL.armPurple, activeGlow(PAL.armPurple, 0.85));
+            pushSphere(lerp3(elR,hdR,0.35), 0.044,0.085,0.044, PAL.armPurple, activeGlow(PAL.armPurple, 0.85));
+          }
+          if (wrong) pushSphere([0, 1.08, swayZ-0.10], 0.10,0.08,0.045, PAL.wrongGlow, wEm);
+        }
+        if (G) {
+          pushSphere(elL, 0.056,0.056,0.056, wrong?PAL.guideRed:PAL.guideGreen, scale(wrong?PAL.guideRed:PAL.guideGreen,0.5), 0.1, 0.45);
+          pushSphere(elR, 0.056,0.056,0.056, wrong?PAL.guideRed:PAL.guideGreen, scale(wrong?PAL.guideRed:PAL.guideGreen,0.5), 0.1, 0.45);
+          const pts=[]; for(let i=0;i<=10;i++){ const a=lerp(-1.42,0.92,i/10); pts.push([0.21, elL[1]+Math.sin(a)*0.29, elL[2]+Math.cos(a)*0.29]); }
+          pushArc(pts, wrong ? PAL.guideRed : PAL.guideCyan);
+        }
+        return {
+          primary: wrong ? '借腰后甩 + 肘前冲!' : (isHammer ? '对握纵向 · 锁肘' : '掌心朝前 · 锁肘'),
+          target: '顶点: 弯举至肩前',
+          muscle: wrong ? '代偿: 腰椎/前肩' : (isHammer ? '目标: 肱肌 + 前臂' : '目标: 肱二头肌')
+        };
+      }
+
+      // -------------------- 18. 深蹲 --------------------
+      case 'squat': {
+        pushShadow(0, -0.05, 0.46, 0.38);
+        const ftL = [ 0.22, wrong ? 0.05+0.05*p : 0.05, 0.0], ftR = [-0.22, wrong ? 0.05+0.05*p : 0.05, 0.0];
+        const pelZ = lerp(0.0, -0.22, p), pelY = lerp(0.95, 0.56, p);
+        const lean = lerp(0.07, wrong ? 0.82 : 0.48, p);
+        const pelvis = [0, pelY, pelZ];
+        const chest  = add(pelvis, [0, Math.cos(lean)*0.46, Math.sin(lean)*0.46]);
+        const head   = add(chest,  [0, 0.22, Math.sin(lean)*0.14 + 0.03]);
+        const hipL = add(pelvis,[ 0.12,0,0]), hipR = add(pelvis,[-0.12,0,0]);
+        // Wrong: knees cave INWARD (valgus)! Correct: knees track outward over toes!
+        const poleK_L = wrong ? [-0.45, 0.0, 0.90] : [ 0.28, 0.0, 0.96];
+        const poleK_R = wrong ? [ 0.45, 0.0, 0.90] : [-0.28, 0.0, 0.96];
+        const knL = solveIK(hipL, ftL, 0.44, 0.43, poleK_L).joint;
+        const knR = solveIK(hipR, ftR, 0.44, 0.43, poleK_R).joint;
+        const shL = add(chest,[ 0.20,0.02,0]), shR = add(chest,[-0.20,0.02,0]);
+        const barC = add(chest,[0, 0.06, -0.07]);
+        const ikL = solveIK(shL, add(barC,[ 0.38,0,0]), 0.30, 0.28, [ 0.35,-0.82,-0.45]);
+        const ikR = solveIK(shR, add(barC,[-0.38,0,0]), 0.30, 0.28, [-0.35,-0.82,-0.45]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,-0.1,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL, knL, ftL, hipR, knR, ftR
+        });
+        pushBarbell(barC, 0.88, 0.19);
+        if (M) {
+          const qCol = wrong ? [0.58,0.60,0.65] : PAL.quadGreen;
+          const qEm  = wrong ? [0,0,0] : activeGlow(PAL.quadGreen);
+          pushSphere(add(lerp3(hipL,knL,0.5),[0,0.02,0.04]), 0.068,0.145,0.068, qCol, qEm);
+          pushSphere(add(lerp3(hipR,knR,0.5),[0,0.02,0.04]), 0.068,0.145,0.068, qCol, qEm);
+          pushSphere(add(pelvis,[0,-0.02,-0.09]), 0.145,0.095,0.092, wrong?[0.58,0.60,0.65]:PAL.postPink, wrong?[0,0,0]:activeGlow(PAL.postPink));
+          if (wrong) {
+            pushSphere(knL, 0.075,0.075,0.075, PAL.wrongGlow, wEm);
+            pushSphere(knR, 0.075,0.075,0.075, PAL.wrongGlow, wEm);
+            pushSphere(add(lerp3(pelvis,chest,0.35),[0,0,-0.09]), 0.10,0.08,0.05, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          if (!wrong) {
+            pushRod([-0.42, 0.56, 0.0], [0.42, 0.56, 0.0], 0.007, PAL.guideGreen, scale(PAL.guideGreen,0.5), 0.1, 0.85);
+            pushRod([0, 0.05, 0.0], [0, 1.50, 0.0], 0.005, PAL.guideCyan, scale(PAL.guideCyan,0.45), 0.1, 0.75);
+          } else {
+            pushArrow(knL, add(knL,[-0.14,0,0]), PAL.guideRed, 0.010);
+            pushArrow(knR, add(knR,[ 0.14,0,0]), PAL.guideRed, 0.010);
+          }
+        }
+        return { primary: wrong ? '膝盖内扣 + 弯腰踮跟!' : '膝盖对准脚尖 · 背直', target: '深度: 大腿平行地面', muscle: wrong ? '风险: 膝盖/腰椎' : '目标: 股四头肌+臀' };
+      }
+
+      // -------------------- 19. 腿屈伸 --------------------
+      case 'leg_extension': {
+        pushShadow(0, -0.10, 0.45, 0.65);
+        pushBox([0, 0.56, 0.0], 0.40, 0.08, 0.48, PAL.pad);
+        pushBox([0, 0.94,-0.26], 0.36, 0.68, 0.08, PAL.pad, -0.20);
+        pushBox([0, 0.28,-0.10], 0.44, 0.50, 0.68, PAL.steel);
+        pushBox([0, 0.78,-0.68], 0.34, 1.48, 0.22, PAL.steel);
+        const pivot = [0, 0.56, 0.24];
+        pushSphere(pivot, 0.055,0.055,0.055, PAL.chrome);
+
+        const lift = wrong ? 0.10*p : 0;
+        const pelvis = [0, 0.64 + lift, -0.06], chest = [0, 1.07 + lift*0.5, wrong ? -0.15 - 0.12*p : -0.15];
+        const head = [0, 1.31 + lift*0.5, chest[2]-0.01];
+        const shL = add(chest,[ 0.20,0,0]), shR = add(chest,[-0.20,0,0]);
+        const ikL = solveIK(shL, [ 0.26, 0.58, 0.08], 0.30, 0.28, [ 0.2,-0.4,-0.8]);
+        const ikR = solveIK(shR, [-0.26, 0.58, 0.08], 0.30, 0.28, [-0.2,-0.4,-0.8]);
+        const knL = [ 0.14, 0.60, 0.24], knR = [-0.14, 0.60, 0.24];
+        const ang = lerp(-1.52, -0.04, p);
+        const ftL = add(knL, [0, Math.sin(ang)*0.43, Math.cos(ang)*0.43]);
+        const ftR = add(knR, [0, Math.sin(ang)*0.43, Math.cos(ang)*0.43]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL: add(pelvis,[0.12,0,0]), knL, ftL, hipR: add(pelvis,[-0.12,0,0]), knR, ftR
+        });
+        const padC = add(pivot, [0, Math.sin(ang)*0.38, Math.cos(ang)*0.38 + 0.04]);
+        pushRod(pivot, padC, 0.022, PAL.chrome);
+        pushRod([padC[0]-0.24, padC[1], padC[2]], [padC[0]+0.24, padC[1], padC[2]], 0.055, PAL.pad);
+        if (M) {
+          const qCol = wrong ? [0.58,0.60,0.65] : PAL.quadGreen;
+          const qEm  = wrong ? [0,0,0] : activeGlow(PAL.quadGreen);
+          pushSphere([ 0.13, 0.66+lift*0.3, 0.06], 0.068,0.060,0.16, qCol, qEm);
+          pushSphere([-0.13, 0.66+lift*0.3, 0.06], 0.068,0.060,0.16, qCol, qEm);
+          if (wrong) pushSphere(add(pelvis,[0,0.02,-0.08]), 0.12,0.07,0.08, PAL.wrongGlow, wEm);
+        }
+        if (G) {
+          const pts=[]; for(let i=0;i<=10;i++){ const a=lerp(-1.52,-0.04,i/10); pts.push([0, 0.60+Math.sin(a)*0.43, 0.24+Math.cos(a)*0.43]); }
+          pushArc(pts, wrong ? PAL.guideRed : PAL.guideCyan);
+        }
+        return { primary: wrong ? '屁股离垫 + 后仰甩腿!' : '膝盖对齐转轴 · 锁髋', target: '顶点: 踢直停 0.5 秒', muscle: wrong ? '代偿: 腰腹借力' : '目标: 股四头肌' };
+      }
+
+      // -------------------- 20. 腿弯举 --------------------
+      case 'leg_curl': {
+        pushShadow(0, -0.05, 0.45, 0.72);
+        pushBox([0, 0.52,  0.22], 0.38, 0.08, 0.72, PAL.pad, -0.14);
+        pushBox([0, 0.50, -0.22], 0.38, 0.08, 0.42, PAL.pad,  0.17);
+        pushBox([0, 0.24,  0.0],  0.42, 0.44, 1.15, PAL.steel);
+        const pivot = [0, 0.48, -0.40];
+        pushSphere(pivot, 0.055,0.055,0.055, PAL.chrome);
+
+        const hipLift = wrong ? 0.14*p : 0;
+        const pelvis = [0, 0.60 + hipLift, 0.0], chest = [0, 0.66, 0.44], head = [0, 0.68, 0.66];
+        const shL = add(chest,[ 0.19,0,0]), shR = add(chest,[-0.19,0,0]);
+        const ikL = solveIK(shL, [ 0.24, 0.44, 0.64], 0.30, 0.28, [ 0.4,-0.8,0.2]);
+        const ikR = solveIK(shR, [-0.24, 0.44, 0.64], 0.30, 0.28, [-0.4,-0.8,0.2]);
+        const knL = [ 0.12, 0.52, -0.40], knR = [-0.12, 0.52, -0.40];
+        const ang = lerp(3.07, 1.15, p);
+        const ftL = add(knL, [0, Math.sin(ang)*0.43, Math.cos(ang)*0.43]);
+        const ftR = add(knR, [0, Math.sin(ang)*0.43, Math.cos(ang)*0.43]);
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,-0.6,0.8],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL: add(pelvis,[0.11,0,0]), knL, ftL, hipR: add(pelvis,[-0.11,0,0]), knR, ftR
+        });
+        const padC = add(pivot, [0, Math.sin(ang)*0.37 + 0.05, Math.cos(ang)*0.37]);
+        pushRod(pivot, padC, 0.022, PAL.chrome);
+        pushRod([padC[0]-0.24, padC[1], padC[2]], [padC[0]+0.24, padC[1], padC[2]], 0.055, PAL.pad);
+        if (M) {
+          const hCol = wrong ? [0.58,0.60,0.65] : PAL.postPink;
+          const hEm  = wrong ? [0,0,0] : activeGlow(PAL.postPink);
+          pushSphere([ 0.12, 0.62+hipLift*0.4, -0.20], 0.064,0.052,0.16, hCol, hEm);
+          pushSphere([-0.12, 0.62+hipLift*0.4, -0.20], 0.064,0.052,0.16, hCol, hEm);
+          if (wrong) pushSphere(add(pelvis,[0,0.08,0.08]), 0.12,0.05,0.10, PAL.wrongGlow, wEm);
+        }
+        if (G) {
+          if (!wrong) pushArrow([0, 0.88, 0.0], [0, 0.69, 0.0], PAL.guideGreen, 0.011);
+          else pushArrow([0, 0.65, 0.0], [0, 0.92, 0.0], PAL.guideRed, 0.011);
+          const pts=[]; for(let i=0;i<=10;i++){ const a=lerp(3.07,1.15,i/10); pts.push([0, 0.52+Math.sin(a)*0.43, -0.40+Math.cos(a)*0.43]); }
+          pushArc(pts, wrong ? PAL.guideRed : PAL.guideCyan);
+        }
+        return { primary: wrong ? '撅屁股离垫借力!' : '骨盆紧压垫面 · 0° 抬起', target: '顶点: 脚跟勾向臀部', muscle: wrong ? '代偿: 下背/腰椎' : '目标: 腘绳肌(腿后)' };
+      }
+
+      // -------------------- 21. 臀桥 --------------------
+      case 'glute_bridge': {
+        pushShadow(0, 0.05, 0.45, 0.85);
+        pushBox([0, 0.01, 0.0], 0.78, 0.02, 1.82, PAL.mat, 0,0,0, 0.12);
+        const chest = [0, 0.13, -0.34], head = [0, 0.13, -0.56];
+        const pelY = lerp(0.12, wrong ? 0.53 : 0.40, p), pelZ = lerp(0.10, 0.13, p);
+        const pelvis = [0, pelY, pelZ];
+        const hipL = add(pelvis,[ 0.12,0,0]), hipR = add(pelvis,[-0.12,0,0]);
+        const ftL = [ 0.15, 0.05, 0.56], ftR = [-0.15, 0.05, 0.56];
+        const knL = solveIK(hipL, ftL, 0.43, 0.42, [0, 0.98, 0.15]).joint;
+        const knR = solveIK(hipR, ftR, 0.43, 0.42, [0, 0.98, 0.15]).joint;
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,1,0],
+          shL: add(chest,[ 0.19,0,0]), elL:[ 0.24,0.06,-0.06], hdL:[ 0.25,0.05,0.22],
+          shR: add(chest,[-0.19,0,0]), elR:[-0.24,0.06,-0.06], hdR:[-0.25,0.05,0.22],
+          hipL, knL, ftL, hipR, knR, ftR
+        }, wrong ? { waistEm: wEm } : {});
+        if (M) {
+          const gCol = wrong ? [0.58,0.60,0.65] : PAL.postPink;
+          const gEm  = wrong ? [0,0,0] : activeGlow(PAL.postPink);
+          pushSphere(add(pelvis,[0,-0.065,0.02]), 0.155,0.088,0.095, gCol, gEm);
+          if (wrong) pushSphere(add(lerp3(chest,pelvis,0.55),[0,0.07,0]), 0.12,0.05,0.10, PAL.wrongGlow, wEm);
+        }
+        if (G) {
+          if (!wrong) {
+            pushRod([0, 0.19, -0.34], [0, knL[1]+0.06, knL[2]], 0.008, PAL.guideGreen, scale(PAL.guideGreen,0.5), 0.1, 0.85);
+            pushArrow([0, 0.12, 0.12], [0, 0.42, 0.13], PAL.postPink, 0.010);
+          } else {
+            pushArrow([0, 0.38, 0.05], [0, 0.58, 0.05], PAL.guideRed, 0.011);
+          }
+        }
+        return { primary: wrong ? '顶腰过头 + 肋骨外翻!' : '肩-髋-膝成一直线', target: '顶点: 夹臀停 0.5 秒', muscle: wrong ? '代偿: 腰椎反弓' : '目标: 臀大肌' };
+      }
+
+      // -------------------- 22. 站姿提踵 --------------------
+      case 'standing_calf_raise': {
+        pushShadow(0, 0.10, 0.42, 0.40);
+        pushBox([0, 0.05, 0.08], 0.50, 0.10, 0.22, PAL.steel);
+        pushBox([ 0.34, 0.56, 0.36], 0.04, 1.12, 0.04, PAL.steel);
+        pushBox([-0.34, 0.56, 0.36], 0.04, 1.12, 0.04, PAL.steel);
+        pushRod([-0.36, 1.10, 0.36], [0.36, 1.10, 0.36], 0.018, PAL.chrome);
+
+        const lift = wrong ? lerp(0.01, 0.05, p) : lerp(-0.035 - bottomStretch*0.015, 0.115, p);
+        const kneeBendZ = wrong ? 0.14*(1-p) : 0.02;
+        const pelvis = [0, 1.02 + lift - (wrong?0.05*(1-p):0), 0.0];
+        const chest  = [0, pelvis[1] + 0.44, 0.01];
+        const head   = [0, pelvis[1] + 0.68, 0.02];
+        const shL = add(chest,[ 0.20,0,0]), shR = add(chest,[-0.20,0,0]);
+        const ikL = solveIK(shL, [ 0.24, 1.10, 0.36], 0.30, 0.28, [ 0.3,-0.8,-0.5]);
+        const ikR = solveIK(shR, [-0.24, 1.10, 0.36], 0.30, 0.28, [-0.3,-0.8,-0.5]);
+        const ankY = 0.13 + lift;
+        drawHumanoid({
+          pelvis, chest, head, gazeDir: [0,0,1],
+          shL, elL: ikL.joint, hdL: ikL.end, shR, elR: ikR.joint, hdR: ikR.end,
+          hipL:[ 0.11, pelvis[1]-0.01, 0], knL:[ 0.12, 0.56+lift-(wrong?0.05*(1-p):0), kneeBendZ], ftL:[ 0.12, ankY, 0.02],
+          hipR:[-0.11, pelvis[1]-0.01, 0], knR:[-0.12, 0.56+lift-(wrong?0.05*(1-p):0), kneeBendZ], ftR:[-0.12, ankY, 0.02]
+        });
+        if (M) {
+          const cCol = wrong ? [0.58,0.60,0.65] : PAL.quadGreen;
+          const cEm  = wrong ? [0,0,0] : activeGlow(PAL.quadGreen);
+          pushSphere([ 0.12, 0.38+lift, -0.04], 0.052,0.135,0.058, cCol, cEm);
+          pushSphere([-0.12, 0.38+lift, -0.04], 0.052,0.135,0.058, cCol, cEm);
+          if (wrong) {
+            pushSphere([ 0.12, 0.56, kneeBendZ], 0.068,0.068,0.068, PAL.wrongGlow, wEm);
+            pushSphere([-0.12, 0.56, kneeBendZ], 0.068,0.068,0.068, PAL.wrongGlow, wEm);
+          }
+        }
+        if (G) {
+          pushArrow([-0.30, 0.06, -0.02], [-0.30, wrong ? 0.18 : 0.28, -0.02], wrong ? PAL.guideRed : PAL.guideCyan, 0.010);
+        }
+        return { primary: wrong ? '屈膝半程弹跳!' : '全幅度: 沉底 → 最高点', target: '顶点: 踮高停 0.5 秒', muscle: wrong ? '代偿: 膝盖/惯性' : '目标: 小腿腓肠肌' };
+      }
+    }
+    return { primary: '', target: '', muscle: '' };
+  }
+
+  // =========================================================================
+  // 6. STATE, THEME, RENDER LOOP & INTERACTION
+  // =========================================================================
+  const state = {
+    cat: 'chest',
+    exId: 'kneeling_pushup',
+    activeCam: 'iso',
+    wrongForm: false,
+    playing: true,
+    speed: 1.0,
+    cycleT: 0.0,
+    showMuscles: true,
+    showGuides: true,
+    cam: { yaw: 0.92, pitch: 0.32, dist: 2.35, target: [0, 0.34, 0.05] },
+    camGoal: null,
+    isLight: false
+  };
+
+  function detectTheme() {
+    const html = document.documentElement;
+    if (html.classList.contains('light')) { state.isLight = true; return; }
+    if (html.classList.contains('dark')) { state.isLight = false; return; }
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--background').trim();
+    if (bg.startsWith('#') && bg.length >= 7) {
+      const r=parseInt(bg.slice(1,3),16), g=parseInt(bg.slice(3,5),16), b=parseInt(bg.slice(5,7),16);
+      state.isLight = (0.299*r + 0.587*g + 0.114*b) > 140;
+    } else if (bg.startsWith('rgb')) {
+      const m = bg.match(/\d+/g);
+      if (m && m.length >= 3) state.isLight = (0.299*+m[0] + 0.587*+m[1] + 0.114*+m[2]) > 140;
+    }
+  }
+  detectTheme();
+  window.addEventListener('themechange', detectTheme);
+
+  function evalRepCurve(t) {
+    let p = 0, phase = '', phaseType = 'pull', bottomStretch = 0;
+    if (t < 0.28) { p = smoothstep(t / 0.28); phase = '发力收缩阶段'; phaseType = 'pull'; }
+    else if (t < 0.48) { p = 1.0; phase = '顶峰停顿 0.5s · 挤压目标肌群'; phaseType = 'peak'; }
+    else if (t < 0.86) { p = 1.0 - smoothstep((t - 0.48) / 0.38); phase = '离心慢放 · 保持张力'; phaseType = 'lower'; }
+    else { p = 0.0; bottomStretch = Math.sin(((t - 0.86) / 0.14) * Math.PI); phase = '底端充分拉伸'; phaseType = 'stretch'; }
+    return { p, phase, phaseType, bottomStretch };
+  }
+
+  let viewProj = new Float32Array(16), camPos = [0,1.5,2.5];
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  function renderMesh(item) {
+    const { geo, modelMat, color, emissive, spec, alpha } = item;
+    gl.uniformMatrix4fv(meshLoc.uMVP, false, mat4Mul(viewProj, modelMat));
+    gl.uniformMatrix4fv(meshLoc.uModel, false, modelMat);
+    gl.uniformMatrix3fv(meshLoc.uNormalMat, false, mat3NormalFromMat4(modelMat));
+    gl.uniform3fv(meshLoc.uColor, color);
+    gl.uniform3fv(meshLoc.uEmissive, emissive);
+    gl.uniform1f(meshLoc.uSpec, spec);
+    gl.uniform1f(meshLoc.uAlpha, alpha);
+    gl.bindBuffer(gl.ARRAY_BUFFER, geo.posBuf);
+    gl.enableVertexAttribArray(meshLoc.aPos);
+    gl.vertexAttribPointer(meshLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, geo.normBuf);
+    gl.enableVertexAttribArray(meshLoc.aNorm);
+    gl.vertexAttribPointer(meshLoc.aNorm, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, geo.idxBuf);
+    gl.drawElements(gl.TRIANGLES, geo.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  let lastTime = performance.now(), isScrubbing = false;
+  const phaseSlider = document.getElementById('phaseSlider');
+  const phasePct = document.getElementById('phasePct');
+  const phaseText = document.getElementById('phaseText');
+  const phaseDot = document.getElementById('phaseDot');
+  const metricPrimary = document.getElementById('metricPrimary');
+  const metricTarget = document.getElementById('metricTarget');
+  const metricMuscle = document.getElementById('metricMuscle');
+
+  function frame(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    if (state.camGoal) {
+      const k = 1 - Math.exp(-9 * dt);
+      let dyaw = state.camGoal.yaw - state.cam.yaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      state.cam.yaw += dyaw * k;
+      state.cam.pitch = lerp(state.cam.pitch, state.camGoal.pitch, k);
+      state.cam.dist = lerp(state.cam.dist, state.camGoal.dist, k);
+      state.cam.target = lerp3(state.cam.target, state.camGoal.target, k);
+      if (Math.abs(dyaw) < 0.004 && Math.abs(state.camGoal.pitch - state.cam.pitch) < 0.004 && Math.abs(state.camGoal.dist - state.cam.dist) < 0.008) {
+        state.camGoal = null;
+      }
+    }
+
+    if (state.playing && !isScrubbing) {
+      state.cycleT = (state.cycleT + (dt * state.speed) / 3.6) % 1.0;
+      phaseSlider.value = Math.round(state.cycleT * 1000);
+      phasePct.textContent = Math.round(state.cycleT * 100) + '%';
+    }
+
+    const rep = evalRepCurve(state.cycleT);
+    drawList = [];
+    const hud = buildScene(state.exId, rep, state.wrongForm);
+
+    if (state.wrongForm) {
+      phaseText.textContent = '常见错误示范 · 注意观察黄色代偿部位';
+      phaseDot.style.background = 'var(--error)';
+    } else {
+      phaseText.textContent = rep.phase;
+      phaseDot.style.background = rep.phaseType === 'peak' ? '#ef4444' : (rep.phaseType === 'stretch' ? '#06b6d4' : 'var(--primary)');
+    }
+    metricPrimary.textContent = hud.primary;
+    metricTarget.textContent = hud.target;
+    metricMuscle.textContent = hud.muscle;
+
+    resizeCanvas();
+    const bg = state.isLight ? [0.93, 0.945, 0.965, 1] : [0.095, 0.105, 0.135, 1];
+    gl.clearColor(bg[0], bg[1], bg[2], bg[3]);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    const cp = Math.cos(state.cam.pitch), sp = Math.sin(state.cam.pitch);
+    const cy = Math.cos(state.cam.yaw),   sy = Math.sin(state.cam.yaw);
+    camPos = [
+      state.cam.target[0] + state.cam.dist * cp * sy,
+      state.cam.target[1] + state.cam.dist * sp,
+      state.cam.target[2] + state.cam.dist * cp * cy
+    ];
+    viewProj = mat4Mul(mat4Perspective(42*Math.PI/180, canvas.width/Math.max(1,canvas.height), 0.08, 30), mat4LookAt(camPos, state.cam.target, [0,1,0]));
+
+    // Grid
+    gl.useProgram(lineProg);
+    gl.uniformMatrix4fv(lineLoc.uMVP, false, viewProj);
+    gl.uniform4fv(lineLoc.uColor, state.isLight ? [0.76,0.79,0.84,0.75] : [0.22,0.25,0.32,0.75]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, GRID.buf);
+    gl.enableVertexAttribArray(lineLoc.aPos);
+    gl.vertexAttribPointer(lineLoc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.LINES, 0, GRID.count);
+
+    // Meshes
+    gl.useProgram(meshProg);
+    gl.uniform3fv(meshLoc.uCamPos, camPos);
+    gl.uniform1f(meshLoc.uIsLightTheme, state.isLight ? 1.0 : 0.0);
+    gl.depthMask(true);
+    for (let i=0; i<drawList.length; i++) if (drawList[i].alpha >= 0.99) renderMesh(drawList[i]);
+    gl.depthMask(false);
+    for (let i=0; i<drawList.length; i++) if (drawList[i].alpha < 0.99) renderMesh(drawList[i]);
+    gl.depthMask(true);
+
+    
+  const _themeBtn = document.getElementById('btnThemeToggle');
+  if (_themeBtn) {
+    _themeBtn.addEventListener('click', () => {
+      document.documentElement.classList.toggle('light');
+      window.dispatchEvent(new Event('themechange'));
+    });
+  }
+
+  requestAnimationFrame(frame);
+  }
+
+  // Orbit & Zoom
+  let dragging = false, lastPtr = { x:0, y:0 }, pinchDist = null;
+  const activePtrs = new Map();
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    state.camGoal = null;
+    if (activePtrs.size === 1) { dragging = true; lastPtr = { x: e.clientX, y: e.clientY }; }
+    else if (activePtrs.size === 2) {
+      dragging = false;
+      const pts = [...activePtrs.values()];
+      pinchDist = Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+    }
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!activePtrs.has(e.pointerId)) return;
+    activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (activePtrs.size === 2 && pinchDist) {
+      const pts = [...activePtrs.values()];
+      const nd = Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+      state.cam.dist = clamp(state.cam.dist * (pinchDist / Math.max(10, nd)), 1.35, 5.5);
+      pinchDist = nd; return;
+    }
+    if (!dragging) return;
+    const dx = e.clientX - lastPtr.x, dy = e.clientY - lastPtr.y;
+    lastPtr = { x: e.clientX, y: e.clientY };
+    state.cam.yaw -= dx * 0.0085;
+    state.cam.pitch = clamp(state.cam.pitch + dy * 0.0075, -0.15, 1.48);
+  });
+  const endPtr = (e) => { activePtrs.delete(e.pointerId); if (activePtrs.size<2) pinchDist=null; if (activePtrs.size===0) dragging=false; };
+  canvas.addEventListener('pointerup', endPtr);
+  canvas.addEventListener('pointercancel', endPtr);
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault(); state.camGoal = null;
+    state.cam.dist = clamp(state.cam.dist * (1 + e.deltaY * 0.001), 1.35, 5.5);
+  }, { passive: false });
+
+  // UI Render & Event Wiring
+  function renderUI() {
+    // 1) Category Tabs
+    const catEl = document.getElementById('catTabs');
+    catEl.innerHTML = CATEGORIES.map(c => {
+      const act = c.id === state.cat;
+      return `<button data-cat="${c.id}" class="cat-btn whitespace-nowrap px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold border transition-all ${
+        act ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm'
+            : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:bg-[var(--secondary)]'
+      }">${c.label} <span class="opacity-75">(${c.count})</span></button>`;
+    }).join('');
+    catEl.querySelectorAll('.cat-btn').forEach(btn => btn.addEventListener('click', () => {
+      state.cat = btn.dataset.cat;
+      const first = EXERCISES.find(e => e.cat === state.cat);
+      if (first) selectExercise(first.id);
+    }));
+
+    // 2) Exercise Pills
+    const list = EXERCISES.filter(e => e.cat === state.cat);
+    const exEl = document.getElementById('exTabs');
+    exEl.innerHTML = list.map((e, idx) => {
+      const act = e.id === state.exId;
+      const tag = e.reused ? ' <span class="opacity-65 text-xs">· 已建</span>' : '';
+      return `<button data-ex="${e.id}" class="ex-btn whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+        act ? 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--primary)] font-semibold'
+            : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]'
+      }">${idx+1}. ${e.name}${tag}</button>`;
+    }).join('');
+    exEl.querySelectorAll('.ex-btn').forEach(btn => btn.addEventListener('click', () => selectExercise(btn.dataset.ex)));
+
+    // 3) Info Panel
+    const ex = EX_MAP[state.exId];
+    document.getElementById('infoTitle').textContent = ex.name;
+    document.getElementById('infoSubtitle').textContent = ex.subtitle;
+    document.getElementById('infoBadge').textContent = ex.badge;
+    document.getElementById('specEquip').textContent = ex.equip;
+    document.getElementById('specCue').textContent = ex.cue;
+    document.getElementById('specTarget').textContent = ex.target;
+    document.getElementById('infoFeel').textContent = ex.feel;
+    document.getElementById('infoMistake').innerHTML = ex.mistake;
+    document.getElementById('infoSteps').innerHTML = ex.steps.map((s, i) =>
+      `<li class="flex gap-2"><span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[var(--secondary)] text-[var(--foreground)] font-semibold text-xs shrink-0 mt-0.5">${i+1}</span><span>${s}</span></li>`
+    ).join('');
+
+    // 4) Correct vs Wrong, Camera & Speed Buttons
+    const btnC = document.getElementById('btnFormCorrect'), btnW = document.getElementById('btnFormWrong');
+    btnC.className = 'px-2.5 py-1.5 rounded-md font-medium transition-colors ' + (!state.wrongForm ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+    btnW.className = 'px-2.5 py-1.5 rounded-md font-medium transition-colors ' + (state.wrongForm ? 'bg-[var(--error)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]');
+    document.getElementById('wrongBanner').classList.toggle('hidden', !state.wrongForm);
+
+    document.querySelectorAll('.cam-btn').forEach(btn => {
+      const act = btn.dataset.cam === state.activeCam;
+      btn.className = 'cam-btn px-2 py-1 rounded-md border transition-colors ' +
+        (act ? 'bg-[var(--secondary)] text-[var(--foreground)] border-[var(--primary)] font-semibold'
+             : 'border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:text-[var(--foreground)]');
+    });
+    document.querySelectorAll('.speed-btn').forEach(btn => {
+      const act = Math.abs(parseFloat(btn.dataset.speed) - state.speed) < 0.05;
+      btn.className = 'speed-btn px-2 py-1.5 transition-colors ' +
+        (act ? 'bg-[var(--secondary)] font-semibold text-[var(--foreground)]' : 'text-[var(--muted-foreground)] hover:bg-[var(--secondary)]');
+    });
+  }
+
+  function selectExercise(id) {
+    const ex = EX_MAP[id];
+    if (!ex) return;
+    state.cat = ex.cat;
+    state.exId = id;
+    state.activeCam = 'iso';
+    const c = ex.cams.iso;
+    state.camGoal = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: [...c.target] };
+    renderUI();
+  }
+
+  document.querySelectorAll('.cam-btn').forEach(btn => btn.addEventListener('click', () => {
+    const c = EX_MAP[state.exId].cams[btn.dataset.cam];
+    if (c) { state.activeCam = btn.dataset.cam; state.camGoal = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: [...c.target] }; renderUI(); }
+  }));
+  document.getElementById('btnFormCorrect').addEventListener('click', () => { state.wrongForm = false; renderUI(); });
+  document.getElementById('btnFormWrong').addEventListener('click', () => { state.wrongForm = true; renderUI(); });
+  document.getElementById('chkMuscles').addEventListener('change', (e) => { state.showMuscles = e.target.checked; });
+  document.getElementById('chkGuides').addEventListener('change', (e) => { state.showGuides = e.target.checked; });
+  document.getElementById('btnZoomIn').addEventListener('click', () => { state.camGoal = null; state.cam.dist = clamp(state.cam.dist * 0.85, 1.35, 5.5); });
+  document.getElementById('btnZoomOut').addEventListener('click', () => { state.camGoal = null; state.cam.dist = clamp(state.cam.dist * 1.18, 1.35, 5.5); });
+  document.getElementById('btnResetCam').addEventListener('click', () => {
+    const c = EX_MAP[state.exId].cams.iso;
+    state.activeCam = 'iso';
+    state.camGoal = { yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: [...c.target] };
+    renderUI();
+  });
+  const btnPlay = document.getElementById('btnPlayPause');
+  btnPlay.addEventListener('click', () => { state.playing = !state.playing; btnPlay.textContent = state.playing ? '暂停' : '播放'; });
+  document.querySelectorAll('.speed-btn').forEach(btn => btn.addEventListener('click', () => { state.speed = parseFloat(btn.dataset.speed); renderUI(); }));
+  phaseSlider.addEventListener('pointerdown', () => { isScrubbing = true; });
+  phaseSlider.addEventListener('input', () => { state.cycleT = parseInt(phaseSlider.value, 10) / 1000; phasePct.textContent = Math.round(state.cycleT * 100) + '%'; });
+  const endScrub = () => { isScrubbing = false; };
+  phaseSlider.addEventListener('pointerup', endScrub);
+  phaseSlider.addEventListener('change', endScrub);
+
+  renderUI();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
